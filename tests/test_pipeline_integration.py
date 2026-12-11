@@ -149,7 +149,9 @@ def test_real_onnx_ptq_pipeline_writes_reproducible_artifacts(tmp_path):
     assert report["model"]["source_sha256"] == source_hash
     assert source.read_bytes()
     assert (output_dir / "model.int8.onnx").is_file()
-    assert (output_dir / "audit.html").is_file()
+    html_report = (output_dir / "audit.html").read_text(encoding="utf-8")
+    assert "lighting=studio" in html_report
+    assert "Slice-level accuracy" in html_report
     assert (output_dir / "config.snapshot.yaml").is_file()
     assert report["model"]["quantized_sha256"]
     assert report["model"]["quantization"]["source_opset"] == 13
