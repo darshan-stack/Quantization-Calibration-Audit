@@ -151,6 +151,10 @@ def test_real_onnx_ptq_pipeline_writes_reproducible_artifacts(tmp_path):
     assert report["diagnostics"]["paired_prediction_analysis"]["discordant_pairs"] >= 0
     assert report["metrics"]["fp32_p95_latency"]["samples"] == 8
     assert report["metrics"]["int8_p95_latency"]["samples"] == 8
+    assert report["metrics"]["fp32_throughput"]["value"] > 0
+    assert report["metrics"]["int8_throughput"]["value"] > 0
+    assert report["metrics"]["fp32_latency_stddev"]["value"] >= 0
+    assert report["metrics"]["int8_latency_stddev"]["value"] >= 0
     assert len(report["slices"]) == 1
     assert report["slices"][0]["name"] == "lighting=studio"
     assert report["slices"][0]["count"] == 4
