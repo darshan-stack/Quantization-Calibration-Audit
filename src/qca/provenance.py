@@ -104,6 +104,7 @@ def build_provenance(
         "settings": {
             "seed": config.seed,
             "calibration_samples_limit": config.calibration_samples,
+            "activation_debug_samples": config.activation_debug_samples,
             "evaluation_split": config.evaluation_split,
             "execution_provider_requested": config.execution_provider,
             "warmup_runs_per_sample": config.warmup_runs,

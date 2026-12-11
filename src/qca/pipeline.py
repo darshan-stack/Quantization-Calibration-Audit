@@ -8,6 +8,7 @@ import uuid
 from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from qca.calibration import (
     DeterministicCalibrationDataReader,
@@ -22,6 +23,8 @@ from qca.html_reporting import write_html_report
 from qca.onnx_intake import inspect_onnx_model
 from qca.provenance import build_provenance
 from qca.quantization import quantize_onnx_model, validate_quantization_opset
+from qca.quantization_analysis import analyze_quantization_graph
+from qca.quantization_debug import debug_quantization_loss
 from qca.reporting import write_json_report
 from qca.representativeness import audit_calibration_representativeness
 
@@ -132,6 +135,32 @@ def run_audit(
     progress("quantizing", 40, "Running ONNX Runtime static post-training quantization")
     quantization = quantize_onnx_model(source, quantized_path, reader, config)
 
+    activation_debug: dict[str, Any] = {"status": "disabled"}
+    if config.activation_debug_samples > 0:
+        try:
+            activation_debug = debug_quantization_loss(
+                source,
+                quantized_path,
+                output / "activation-debug",
+                reader=DeterministicCalibrationDataReader(
+                    manifest,
+                    root,
+                    preprocessing,
+                    limit=min(config.activation_debug_samples, config.calibration_samples),
+                    seed=config.seed,
+                    validate_dataset=False,
+                ),
+                sample_limit=config.activation_debug_samples,
+            )
+        except (ValueError, RuntimeError, OSError, ImportError) as exc:
+            activation_debug = {
+                "status": "unavailable",
+                "error": str(exc),
+                "interpretation": (
+                    "Activation diagnostics failed; primary FP32/INT8 audit continues."
+                ),
+            }
+
     progress("evaluating", 65, "Evaluating FP32 and INT8 models on the same split")
     fp32 = evaluate_classifier(
         source,
@@ -219,6 +248,19 @@ def run_audit(
         calibration_sample_ids=reader.sample_ids,
         active_providers=fp32["providers_used"],
     )
+    quantization_intelligence: dict[str, Any]
+    try:
+        quantization_intelligence = analyze_quantization_graph(source, quantized_path)
+    except (ValueError, RuntimeError, OSError) as exc:
+        quantization_intelligence = {
+            "available": False,
+            "error": str(exc),
+            "interpretation": [
+                "Quantization graph diagnostics could not be completed; "
+                "core audit results remain available."
+            ],
+        }
+
     report = ExperimentReport(
         run_id=run_id,
         status=status,
@@ -303,6 +345,8 @@ def run_audit(
         diagnostics={
             "provenance": provenance,
             "paired_prediction_analysis": comparison["paired_prediction_analysis"],
+            "quantization_intelligence": quantization_intelligence,
+            "activation_debug": activation_debug,
             "statistical_interpretation": (
                 "Wilson score intervals are marginal accuracy intervals; exact McNemar "
                 "uses paired correctness discordances. Neither alone establishes "
@@ -330,7 +374,13 @@ def run_audit(
     report_path = write_json_report(report, output / "audit.json")
     write_html_report(
         report,
-        {"fp32": fp32, "int8": int8, "comparison": comparison},
+        {
+            "fp32": fp32,
+            "int8": int8,
+            "comparison": comparison,
+            "quantization_intelligence": quantization_intelligence,
+            "activation_debug": activation_debug,
+        },
         output / "audit.html",
     )
     (output / "config.snapshot.yaml").write_text(

@@ -50,6 +50,26 @@ The JSON report ranks matched tensor/sample comparisons by normalized RMSE and
 includes maximum and mean absolute error. This diagnostic ranking is not itself
 a pass/fail deployment policy.
 
+## Enable measured activation ranking in a full audit
+
+Set a positive calibration-sample count in the audit YAML:
+
+```yaml
+calibration_samples: 256
+activation_debug_samples: 16
+```
+
+The audit builds a separate deterministic reader limited to the requested number
+of calibration records. The report stores tensor-level normalized-RMSE rankings
+under `diagnostics.activation_debug.layer_error_ranking`, including the producer
+operator when tensor names map back to the FP32 graph. The same payload is included
+in the HTML report's detailed measurements. The default value `0` disables this
+additional collection cost.
+
+The ranking indicates where intermediate numerical divergence is largest; it
+does not prove that a layer caused the task-level accuracy drop. Use it to choose
+layers for a follow-up controlled ablation or targeted recalibration experiment.
+
 ## Limitations
 
 - Debugging uses calibration data only; it does not consume validation/test data.
