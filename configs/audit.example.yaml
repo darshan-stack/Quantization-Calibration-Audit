@@ -1,0 +1,36 @@
+# End-to-end MobileNetV2 image classification audit
+project_name: MobileNetV2 INT8 Calibration Audit
+
+# Paths are resolved relative to this YAML file.
+model_path: ../examples/models/mobilenetv2.onnx
+dataset_manifest: ../examples/dataset/manifest.json
+dataset_root: ../examples/dataset
+output_dir: ../runs
+
+max_accuracy_drop_pp: 1.0
+# Establish a measured baseline before enabling a latency gate.
+warmup_runs: 5
+benchmark_runs: 30
+calibration_samples: 125
+seed: 42
+
+quant_format: QDQ
+activation_type: QUInt8
+weight_type: QInt8
+calibration_method: MinMax
+per_channel: true
+reduce_range: false
+
+execution_provider: CPUExecutionProvider
+evaluation_split: validation
+
+preprocessing:
+  input_name: data
+  height: 224
+  width: 224
+  layout: NCHW
+  color_order: RGB
+  scale: 0.00392156862745098
+  mean: [0.485, 0.456, 0.406]
+  std: [0.229, 0.224, 0.225]
+  interpolation: bilinear

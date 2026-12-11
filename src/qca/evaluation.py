@@ -1,0 +1,183 @@
+"""Paired image-classification evaluation and runtime benchmarking."""
+from __future__ import annotations
+
+import hashlib
+import time
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from qca.calibration import ImagePreprocessing, preprocess_image
+from qca.datasets import DatasetManifest
+from qca.metrics import accuracy_drop, latency_summary
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def evaluate_classifier(
+    model_path: str | Path,
+    manifest: DatasetManifest,
+    dataset_root: str | Path,
+    preprocessing: ImagePreprocessing,
+    *,
+    split: str = "test",
+    provider: str = "CPUExecutionProvider",
+    warmup_runs: int = 5,
+    benchmark_runs: int = 30,
+) -> dict[str, Any]:
+    """Evaluate top-1 classification and report per-invocation latency distribution.
+
+    Every timed invocation is retained for percentile calculation. This avoids the
+    previous estimator that took one median per image and then calculated p95 over
+    those medians, which understated within-image runtime variation.
+    """
+    if warmup_runs < 0 or benchmark_runs < 1:
+        raise ValueError("warmup_runs must be >= 0 and benchmark_runs must be >= 1")
+    model = Path(model_path).resolve(strict=True)
+    root = Path(dataset_root).resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError(f"Dataset root is not a directory: {root}")
+    records = [sample for sample in manifest.samples if sample.split == split]
+    if not records:
+        raise ValueError(f"No samples found for evaluation split {split!r}")
+    if any(sample.label is None for sample in records):
+        raise ValueError(f"Every {split} sample must have a label")
+
+    try:
+        import onnxruntime as ort
+    except ImportError as exc:
+        raise RuntimeError("Install the ONNX extra: pip install -e '.[onnx]'") from exc
+
+    session = ort.InferenceSession(str(model), providers=[provider])
+    providers_used = session.get_providers()
+    if not providers_used or providers_used[0] != provider:
+        raise RuntimeError(
+            f"Requested provider {provider!r} was not selected; active providers: "
+            f"{providers_used}"
+        )
+
+    inputs = {item.name: item for item in session.get_inputs()}
+    if set(inputs) != {preprocessing.input_name}:
+        raise ValueError(
+            "Classifier evaluator requires exactly one model input matching "
+            f"{preprocessing.input_name!r}; model inputs: {sorted(inputs)}"
+        )
+    outputs = session.get_outputs()
+    if len(outputs) != 1:
+        raise ValueError(f"Classifier evaluator requires one output; model has {len(outputs)}")
+
+    correct = 0
+    invocation_latencies_ms: list[float] = []
+    per_class: dict[str, dict[str, int]] = {}
+    sample_ids: list[str] = []
+    for record in records:
+        image_path = (root / record.path).resolve(strict=True)
+        try:
+            image_path.relative_to(root)
+        except ValueError as exc:
+            raise ValueError(f"Evaluation sample escapes dataset root: {record.path}") from exc
+        if not image_path.is_file():
+            raise ValueError(f"Evaluation sample is not a file: {record.path}")
+        tensor = preprocess_image(image_path, preprocessing)
+        input_shape = inputs[preprocessing.input_name].shape
+        model_shape = tuple(input_shape)
+        data_shape = tuple(tensor.shape)
+        if len(model_shape) != len(data_shape) or any(
+            isinstance(expected, int) and expected > 0 and expected != observed
+            for expected, observed in zip(model_shape, data_shape, strict=True)
+        ):
+            raise ValueError(
+                f"Preprocessing tensor shape {data_shape} does not match model input "
+                f"shape {model_shape}"
+            )
+
+        for _ in range(warmup_runs):
+            session.run(None, {preprocessing.input_name: tensor})
+
+        output: np.ndarray | None = None
+        for _ in range(benchmark_runs):
+            start = time.perf_counter()
+            values = session.run(None, {preprocessing.input_name: tensor})
+            invocation_latencies_ms.append((time.perf_counter() - start) * 1000.0)
+            output = np.asarray(values[0])
+
+        if output is None:
+            raise RuntimeError("Inference produced no output")
+        scores = output.reshape(-1)
+        if scores.size < 2 or not np.isfinite(scores).all():
+            raise ValueError(
+                f"Invalid classifier output for sample {record.sample_id}: "
+                "expected at least two finite class scores"
+            )
+        prediction = str(int(np.argmax(scores)))
+        expected = str(record.label)
+        is_correct = prediction == expected
+        correct += int(is_correct)
+        bucket = per_class.setdefault(expected, {"correct": 0, "total": 0})
+        bucket["correct"] += int(is_correct)
+        bucket["total"] += 1
+        sample_ids.append(record.sample_id)
+
+    class_accuracy = {
+        label: values["correct"] / values["total"]
+        for label, values in sorted(per_class.items())
+    }
+    summary = latency_summary(invocation_latencies_ms)
+    return {
+        "model_sha256": _sha256(model),
+        "model_size_bytes": model.stat().st_size,
+        "split": split,
+        "sample_ids": sample_ids,
+        "provider_requested": provider,
+        "providers_used": providers_used,
+        "sample_count": len(records),
+        "top1_accuracy": correct / len(records),
+        "class_accuracy": class_accuracy,
+        "latency_ms": summary,
+        "throughput_samples_per_second": (
+            1000.0 / summary["mean_ms"] if summary["mean_ms"] > 0 else None
+        ),
+        "benchmark_runs_per_sample": benchmark_runs,
+        "warmup_runs_per_sample": warmup_runs,
+        "latency_observations": len(invocation_latencies_ms),
+        "measurement_method": "All timed synchronous session.run invocations; preprocessing "
+        "and warmup are excluded; percentiles are over individual invocation durations.",
+        "measurement_note": (
+            "Per-invocation model-call wall-clock latency on the selected ONNX Runtime "
+            "provider; excludes preprocessing and is not a hard real-time, power, or "
+            "sensor-to-actuator measurement."
+        ),
+    }
+
+
+def compare_evaluations(
+    reference: dict[str, Any], candidate: dict[str, Any]
+) -> dict[str, Any]:
+    """Calculate metrics only when the exact evaluation records are aligned."""
+    if reference["split"] != candidate["split"]:
+        raise ValueError("Reference and candidate must use the same evaluation split")
+    if reference["sample_ids"] != candidate["sample_ids"]:
+        raise ValueError("Reference and candidate sample IDs/order differ")
+    if reference["sample_count"] != candidate["sample_count"]:
+        raise ValueError("Reference and candidate evaluation sample counts differ")
+    drop = accuracy_drop(reference["top1_accuracy"], candidate["top1_accuracy"])
+    ref_latency = reference["latency_ms"]["mean_ms"]
+    cand_latency = candidate["latency_ms"]["mean_ms"]
+    return {
+        "accuracy_drop_pp": drop,
+        "mean_latency_change_percent": (
+            (cand_latency - ref_latency) / ref_latency * 100.0 if ref_latency else None
+        ),
+        "speedup": ref_latency / cand_latency if cand_latency else None,
+        "model_size_reduction_percent": (
+            (1.0 - candidate["model_size_bytes"] / reference["model_size_bytes"]) * 100.0
+            if reference["model_size_bytes"] else None
+        ),
+    }
