@@ -226,10 +226,10 @@ def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
         },
         metrics={
             "fp32_top1_accuracy": _metric(
-                fp32["top1_accuracy"], "ratio", fp32["sample_count"], fp32["accuracy_confidence_interval"]
+                fp32["top1_accuracy"],\n                "ratio",\n                fp32["sample_count"],\n                fp32["accuracy_confidence_interval"],
             ),
             "int8_top1_accuracy": _metric(
-                int8["top1_accuracy"], "ratio", int8["sample_count"], int8["accuracy_confidence_interval"]
+                int8["top1_accuracy"],\n                "ratio",\n                int8["sample_count"],\n                int8["accuracy_confidence_interval"],
             ),
             "accuracy_drop": _metric(
                 comparison["accuracy_drop_pp"],
