@@ -67,7 +67,8 @@ ONNX Runtime or claim to replace its quantization implementation.
 - Paired top-1 classification evaluation using identical sample IDs and ordering.
 - Per-class accuracy; p50/p95/p99 latency; throughput and model-size deltas.
 - Accuracy-drop and optional p95 latency gates.
-- Activation-level quantization-loss debugging via ONNX Runtime APIs.
+- ONNX graph-level weight distributions, Q/DQ scale and zero-point inspection, and explicitly labelled graph-adjacency quantization coverage.
+- Optional intermediate-activation divergence ranking by tensor/producer operator using ONNX Runtime quantization debugging APIs.
 - Versioned JSON and standalone HTML audit reports, config snapshots and SHA-256 provenance for models, datasets, preprocessing, configuration and selected calibration records.
 - Environment and benchmark provenance, including runtime/provider versions, host metadata, seeds and exact iteration settings.
 
@@ -107,7 +108,10 @@ manifest must include calibration records and a separate labelled validation or
 test split. See [the workflow guide](docs/end-to-end-workflow.md) and
 [manifest/calibration guide](docs/calibration-data-pipeline.md).
 
-## Debugging quantization loss
+## Quantization intelligence and debugging
+
+Every audit includes static ONNX graph diagnostics in `diagnostics.quantization_intelligence`. To collect measured intermediate activation differences on a bounded calibration subset, set `activation_debug_samples` to a positive integer in the audit YAML. The default `0` keeps this more expensive diagnostic disabled. See [quantization intelligence](docs/quantization-intelligence.md) and [quantization debugging](docs/quantization-debugging.md).
+
 
 Prepare intermediate-tensor instrumented model artifacts:
 
