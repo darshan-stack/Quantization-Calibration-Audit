@@ -2,8 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
 import {
   Activity, ArrowDownToLine, ArrowRight, Atom, Bell, Box, Braces, ChevronDown,
-  CircleHelp, Command, Cpu, Database, FileCode2, FileImage, Gauge, Grid2X2,
-  Layers, LayoutDashboard, Menu, MoreHorizontal, Plus, Search, Settings2,
+  Cpu, Database, FileCode2, Gauge, Layers, LayoutDashboard, Menu, MoreHorizontal, Plus, Settings2,
   ShieldCheck, SlidersHorizontal, Sparkles, TerminalSquare, UploadCloud, Workflow,
   Zap
 } from "lucide-react";
@@ -100,14 +99,14 @@ function App() {
           </section>
 
           <section className="metrics-grid">
-            <MetricCard label="MODEL SIZE" value="13.6" unit="MB" note="Illustrative workspace metadata" icon={<Database size={14} />} delay={0.03} />
-            <MetricCard label="GRAPH NODES" value="53" unit="OPS" note="Placeholder · upload model" icon={<Workflow size={14} />} tone="blue" delay={0.08} />
-            <MetricCard label="OPSET VERSION" value="13" unit="ONNX" note="Not yet inspected from file" icon={<FileCode2 size={14} />} delay={0.13} />
-            <MetricCard label="QUANTIZATION" value="INT8" unit="TARGET" note="Static PTQ · QDQ format" icon={<Zap size={14} />} tone="lime" delay={0.18} />
+            <MetricCard label="MODEL SIZE" value={model ? (model.model_size_bytes / (1024 * 1024)).toFixed(1) : "—"} unit="MB" note={model ? "Inspected upload · source artifact" : "Awaiting ONNX upload"} icon={<Database size={14} />} delay={0.03} />
+            <MetricCard label="GRAPH NODES" value={model ? String(model.node_count) : "—"} unit="OPS" note={model ? `${Object.keys(model.operator_counts).length} operator types` : "Awaiting ONNX upload"} icon={<Workflow size={14} />} tone="blue" delay={0.08} />
+            <MetricCard label="OPSET VERSION" value={model ? String(model.opsets["ai.onnx"] ?? Object.values(model.opsets)[0] ?? "—") : "—"} unit="ONNX" note={model ? `IR version ${model.ir_version}` : "Awaiting ONNX upload"} icon={<FileCode2 size={14} />} delay={0.13} />
+            <MetricCard label="QUANTIZATION" value={job?.state === "completed" ? "DONE" : job?.state === "failed" ? "FAIL" : job ? "RUN" : "INT8"} unit="TARGET" note={job ? job.message : "Static PTQ · QDQ target"} icon={<Zap size={14} />} tone="lime" delay={0.18} />
           </section>
 
           {apiError && <div className="api-alert" role="alert">{apiError}</div>}
-          <section className="upload-workflow"><div><b>DATASET INPUT</b><small>Upload a manifest JSON and a ZIP containing the manifest-relative image files.</small></div><label className="secondary-button upload-button">{manifestFile ? manifestFile.name : "CHOOSE MANIFEST"}<input type="file" accept=".json,application/json" onChange={(event) => setManifestFile(event.target.files?.[0] ?? null)} /></label><label className="secondary-button upload-button">{datasetArchive ? datasetArchive.name : "CHOOSE DATASET ZIP"}<input type="file" accept=".zip,application/zip" onChange={(event) => setDatasetArchive(event.target.files?.[0] ?? null)} /></label><span className="upload-status">{model ? `${model.node_count} nodes · opset ${Object.values((model as QcaModel & { opsets?: Record<string, number> }).opsets ?? {})[0] ?? "?"}` : "Model not inspected"}</span></section>
+          <section className="upload-workflow"><div><b>DATASET INPUT</b><small>Upload a manifest JSON and a ZIP containing the manifest-relative image files.</small></div><label className="secondary-button upload-button">{manifestFile ? manifestFile.name : "CHOOSE MANIFEST"}<input type="file" accept=".json,application/json" onChange={(event) => setManifestFile(event.target.files?.[0] ?? null)} /></label><label className="secondary-button upload-button">{datasetArchive ? datasetArchive.name : "CHOOSE DATASET ZIP"}<input type="file" accept=".zip,application/zip" onChange={(event) => setDatasetArchive(event.target.files?.[0] ?? null)} /></label><span className="upload-status">{model ? `${model.node_count} nodes · opset ${model.opsets["ai.onnx"] ?? "?"} · ${model.inputs.length} input(s)` : "Model not inspected"}</span></section>
           {job && <section className="job-status"><div><b>JOB {job.job_id.slice(0, 8)}</b><span>{job.message}</span></div><strong>{job.progress ?? 0}% · {job.state.toUpperCase()}</strong></section>}
           <Pipeline activeStage={activeStage} onSelect={setActiveStage} />
 
