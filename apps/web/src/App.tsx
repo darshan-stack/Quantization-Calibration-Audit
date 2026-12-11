@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
 import {
   Activity, ArrowDownToLine, ArrowRight, Atom, Bell, Box, Braces, ChevronDown,
@@ -12,6 +12,7 @@ import { LogsPanel } from "./components/LogsPanel";
 import { MetricCard } from "./components/MetricCard";
 import { Pipeline } from "./components/Pipeline";
 import { pipelineStages } from "./data/workspace";
+import { QcaApiClient, type QcaJobEvent, type QcaModel } from "./lib/api";
 
 const navItems = [
   { icon: LayoutDashboard, label: "Overview", active: false },
@@ -26,8 +27,52 @@ function App() {
   const [activeStage, setActiveStage] = useState(1);
   const [activeTab, setActiveTab] = useState("Graph");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [manifestFile, setManifestFile] = useState<File | null>(null);
+  const [datasetArchive, setDatasetArchive] = useState<File | null>(null);
+  const [model, setModel] = useState<QcaModel | null>(null);
+  const [job, setJob] = useState<QcaJobEvent | null>(null);
+  const [apiError, setApiError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const api = useMemo(() => new QcaApiClient(), []);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const selectedStage = useMemo(() => pipelineStages[activeStage], [activeStage]);
+
+  useEffect(() => {
+    if (!job?.job_id || job.state === "completed" || job.state === "failed") return;
+    return api.subscribeToJob(job.job_id, setJob);
+  }, [api, job?.job_id, job?.state]);
+
+  async function inspectSelectedModel() {
+    if (!selectedFile) return;
+    setBusy(true); setApiError(null);
+    try { setModel(await api.inspectModel(selectedFile)); }
+    catch (error) { setApiError(error instanceof Error ? error.message : "Model inspection failed"); }
+    finally { setBusy(false); }
+  }
+
+  async function startAudit() {
+    if (!model || !manifestFile || !datasetArchive) return;
+    setBusy(true); setApiError(null); setJob(null);
+    try {
+      const form = new FormData();
+      form.set("model_id", model.model_id);
+      form.set("manifest", manifestFile);
+      form.set("dataset_archive", datasetArchive);
+      form.set("config_json", JSON.stringify({
+        project_name: "QCA Laboratory experiment", calibration_samples: 256, seed: 0,
+        quant_format: "QDQ", activation_type: "QUInt8", weight_type: "QInt8",
+        calibration_method: "MinMax", per_channel: true, reduce_range: false,
+        execution_provider: "CPUExecutionProvider", evaluation_split: "validation",
+        warmup_runs: 10, benchmark_runs: 100, intra_op_num_threads: 0,
+        inter_op_num_threads: 0, max_accuracy_drop_pp: 1.0,
+      }));
+      const response = await fetch("/api/jobs", { method: "POST", body: form });
+      if (!response.ok) throw new Error(`Audit submission failed (${response.status}): ${await response.text()}`);
+      const created = await response.json() as { job_id: string; state: QcaJobEvent["state"]; progress: number; message: string };
+      setJob({ job_id: created.job_id, state: created.state, progress: created.progress, message: created.message, timestamp: new Date().toISOString() });
+    } catch (error) { setApiError(error instanceof Error ? error.message : "Could not start audit"); }
+    finally { setBusy(false); }
+  }
 
   return (
     <div className="app-shell">
@@ -51,7 +96,7 @@ function App() {
         <div className="content">
           <section className="page-heading">
             <div><div className="eyebrow"><span>EXPERIMENT 001</span><i /> MODEL INSPECTION</div><h1>Model <em>anatomy.</em></h1><p>Inspect the computational graph. Trace tensor flow. Understand what quantization changes.</p></div>
-            <div className="heading-actions"><label className="secondary-button upload-button"><UploadCloud size={15} />{selectedFile ? selectedFile.name : "IMPORT ONNX"}<input type="file" accept=".onnx" onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)} /></label><button className="primary-button" disabled><Sparkles size={14} /> START AUDIT <span>↗</span></button></div>
+            <div className="heading-actions"><label className="secondary-button upload-button"><UploadCloud size={15} />{selectedFile ? selectedFile.name : "CHOOSE ONNX"}<input type="file" accept=".onnx" onChange={(event) => { setSelectedFile(event.target.files?.[0] ?? null); setModel(null); }} /></label><button className="secondary-button" disabled={!selectedFile || busy} onClick={inspectSelectedModel}>{busy ? "INSPECTING…" : model ? "MODEL INSPECTED ✓" : "INSPECT MODEL"}</button><button className="primary-button" disabled={!model || !manifestFile || !datasetArchive || busy} onClick={startAudit}><Sparkles size={14} /> START AUDIT <span>↗</span></button></div>
           </section>
 
           <section className="metrics-grid">
@@ -61,6 +106,9 @@ function App() {
             <MetricCard label="QUANTIZATION" value="INT8" unit="TARGET" note="Static PTQ · QDQ format" icon={<Zap size={14} />} tone="lime" delay={0.18} />
           </section>
 
+          {apiError && <div className="api-alert" role="alert">{apiError}</div>}
+          <section className="upload-workflow"><div><b>DATASET INPUT</b><small>Upload a manifest JSON and a ZIP containing the manifest-relative image files.</small></div><label className="secondary-button upload-button">{manifestFile ? manifestFile.name : "CHOOSE MANIFEST"}<input type="file" accept=".json,application/json" onChange={(event) => setManifestFile(event.target.files?.[0] ?? null)} /></label><label className="secondary-button upload-button">{datasetArchive ? datasetArchive.name : "CHOOSE DATASET ZIP"}<input type="file" accept=".zip,application/zip" onChange={(event) => setDatasetArchive(event.target.files?.[0] ?? null)} /></label><span className="upload-status">{model ? `${model.node_count} nodes · opset ${Object.values((model as QcaModel & { opsets?: Record<string, number> }).opsets ?? {})[0] ?? "?"}` : "Model not inspected"}</span></section>
+          {job && <section className="job-status"><div><b>JOB {job.job_id.slice(0, 8)}</b><span>{job.message}</span></div><strong>{job.progress ?? 0}% · {job.state.toUpperCase()}</strong></section>}
           <Pipeline activeStage={activeStage} onSelect={setActiveStage} />
 
           <section className="workspace-grid">
@@ -68,7 +116,7 @@ function App() {
               <div className="card-heading"><div><div className="section-eyebrow"><span>COMPUTATIONAL GRAPH</span><span className="muted">/ {selectedStage.name.toUpperCase()}</span></div><h2>Operator topology <small>· SAMPLE VIEW</small></h2></div><div className="card-heading-actions"><button className="tiny-button"><SlidersHorizontal size={13} /> LAYOUT</button><button className="icon-button"><MoreHorizontal size={16} /></button></div></div>
               <div className="tabs">{tabs.map((tab) => <button key={tab} className={activeTab === tab ? "tab active" : "tab"} onClick={() => setActiveTab(tab)}>{tab}</button>)}</div>
               {activeTab === "Graph" ? <GraphCanvas /> : <div className="empty-view"><Layers size={22} /><b>{activeTab} view</b><span>Connect an inspected ONNX model to populate real tensor metadata.</span></div>}
-              <div className="graph-foot"><span><i className="status-dot" /> GRAPH RENDERER ONLINE</span><span>TOPOLOGY IS ILLUSTRATIVE · NOT MODEL-DERIVED</span></div>
+              <div className="graph-foot"><span><i className="status-dot" /> GRAPH RENDERER ONLINE</span><span>{model ? "MODEL INSPECTED · OPERATOR GRAPH VIEW COMING NEXT" : "TOPOLOGY IS ILLUSTRATIVE · NOT MODEL-DERIVED"}</span></div>
             </div>
 
             <aside className="inspector-card">
