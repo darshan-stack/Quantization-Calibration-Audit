@@ -72,3 +72,10 @@ Use distinct, non-overlapping calibration and validation/test records. Labels mu
 - Lucide React (ISC): icon set, from https://github.com/lucide-icons/lucide
 
 A browser terminal such as xterm.js should be added only when a secure server-side PTY or controlled command API exists. Never expose arbitrary host shell access from the browser.
+
+
+## Benchmark workspace
+
+The Benchmarks page reads only completed audit reports. It compares FP32 and INT8 P50/P95/P99 latency, top-1 accuracy, throughput and latency dispersion, and lists run history with model fingerprints, active execution providers and evaluation sample counts. Use **Export CSV** to download the available report measurements.
+
+Throughput is calculated from mean single-invocation model-call latency. Latency excludes preprocessing and is specific to the recorded runtime and host. Compare runs only when model, dataset, provider, host and thread settings are controlled; the report does not certify target-device performance.
