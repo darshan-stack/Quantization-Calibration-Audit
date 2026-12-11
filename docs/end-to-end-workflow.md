@@ -58,6 +58,14 @@ across splits is rejected. Calibration samples are never yielded to evaluation.
 The selected combination must be supported by the installed ONNX Runtime version and
 model operators. The adapter deliberately fails rather than silently switching formats.
 
+### Slice-level evaluation
+
+If manifest records include `slices` metadata, the evaluator reports paired FP32 and
+INT8 top-1 accuracy and accuracy drop for each observed slice (for example,
+`lighting=night`). Slice metrics use the exact same evaluation records as the aggregate
+comparison. Small slice counts are descriptive only; they are not statistical guarantees
+and are not independently used as deployment gates in this release.
+
 ### Reports
 
 A run directory contains:
