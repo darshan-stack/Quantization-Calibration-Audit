@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -11,9 +12,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from qca.datasets import DatasetManifest, SampleRecord, audit_manifest
 
-try:  # Keep core package importable without the optional ONNX extra.
+try:
     from onnxruntime.quantization import CalibrationDataReader as _CalibrationDataReader
-except ImportError:  # pragma: no cover - exercised in installations without ONNX Runtime
+except ImportError:  # Keep the core package importable without the ONNX extra.
     class _CalibrationDataReader:  # type: ignore[no-redef]
         pass
 
@@ -33,6 +34,7 @@ class ImagePreprocessing(BaseModel):
     std: tuple[float, float, float] = (1.0, 1.0, 1.0)
     interpolation: str = "bilinear"
 
+    @model_validator(mode="after")
     def validate_contract(self) -> ImagePreprocessing:
         if self.layout not in {"NCHW", "NHWC"}:
             raise ValueError("layout must be NCHW or NHWC")
@@ -40,6 +42,8 @@ class ImagePreprocessing(BaseModel):
             raise ValueError("color_order must be RGB or BGR")
         if self.interpolation not in {"nearest", "bilinear", "bicubic"}:
             raise ValueError("Unsupported interpolation")
+        if not all(math.isfinite(value) for value in self.mean + self.std):
+            raise ValueError("mean and std values must be finite")
         if any(value <= 0 for value in self.std):
             raise ValueError("std values must be greater than zero")
         return self
@@ -55,10 +59,9 @@ def preprocess_image(path: str | Path, spec: ImagePreprocessing) -> np.ndarray:
     """Decode one image and return a contiguous float32 tensor."""
     try:
         from PIL import Image
-    except ImportError as exc:  # pragma: no cover - optional dependency
+    except ImportError as exc:
         raise RuntimeError("Image calibration requires Pillow; install the onnx extra") from exc
 
-    spec.validate_contract()
     resampling = {
         "nearest": Image.Resampling.NEAREST,
         "bilinear": Image.Resampling.BILINEAR,
@@ -85,7 +88,7 @@ def preprocess_image(path: str | Path, spec: ImagePreprocessing) -> np.ndarray:
 def select_calibration_samples(
     manifest: DatasetManifest, *, limit: int, seed: int = 0
 ) -> list[SampleRecord]:
-    """Select calibration-only records by stable hash ordering, independent of input order."""
+    """Select calibration-only records by stable hash ordering."""
     if limit < 1:
         raise ValueError("limit must be at least 1")
     candidates = [sample for sample in manifest.samples if sample.split == "calibration"]
@@ -116,7 +119,7 @@ class DeterministicCalibrationDataReader(_CalibrationDataReader):
         self.root = Path(dataset_root).resolve(strict=True)
         if validate_dataset:
             audit_manifest(manifest, self.root)
-        self.preprocessing = preprocessing.validate_contract()
+        self.preprocessing = preprocessing
         self.samples = select_calibration_samples(manifest, limit=limit, seed=seed)
         self._index = 0
         self.seed = seed
