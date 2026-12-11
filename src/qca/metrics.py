@@ -16,7 +16,7 @@ def validate_finite(values: Sequence[float], name: str) -> list[float]:
 
 
 def latency_summary(latencies_ms: Sequence[float]) -> dict[str, float]:
-    """Return reproducible nearest-rank latency percentiles in milliseconds."""
+    """Return latency percentiles, mean and population dispersion in milliseconds."""
     values = sorted(validate_finite(latencies_ms, "latencies_ms"))
     if any(value < 0 for value in values):
         raise ValueError("latencies_ms cannot contain negative values")
