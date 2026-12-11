@@ -25,9 +25,10 @@ Open `http://localhost:5173`. Vite proxies `/api` requests to `http://127.0.0.1:
 
 1. Choose an ONNX `.onnx` file and select **Inspect model**. The service runs ONNX checker/intake and returns graph-level metadata (hash, opsets, node count, operator counts, inputs and outputs). The Model Explorer then requests the actual ONNX computation graph, including input/initializer nodes, operator nodes, tensor connections and inferred intermediate tensor metadata.
 2. Choose a dataset manifest JSON and a ZIP archive containing the image files referenced by each manifest sample's relative `path`.
-3. Adjust the editable audit settings: calibration sample count, QDQ/QOperator, MinMax/Entropy/Percentile, activation and weight signedness, evaluation split, warmup/benchmark iterations, accuracy-drop gate, per-channel and reduced-range options. Defaults are 256 calibration samples, seed 0, QDQ, MinMax, per-channel, CPUExecutionProvider, validation split, 10 warmups and 100 timed runs.
+3. In **Datasets**, run the full archive preflight. It validates manifest schema, unique sample IDs and paths, split leakage by file hash, referenced-file coverage, image decoding, duplicate content and unreferenced archive files. The API repeats this validation before accepting an audit job.
+4. Adjust the editable audit settings: calibration sample count, QDQ/QOperator, MinMax/Entropy/Percentile, activation and weight signedness, evaluation split, warmup/benchmark iterations, accuracy-drop gate, per-channel and reduced-range options. Defaults are 256 calibration samples, seed 0, QDQ, MinMax, per-channel, CPUExecutionProvider, validation split, 10 warmups and 100 timed runs.
 4. Select **Start audit**. The UI sends the chosen settings to the API; backend `AuditConfig` validates the values before execution.
-4. Watch stage events in Session Output. On completion, use the JSON and HTML report links.
+5. Watch stage events in Session Output. On completion, use the JSON and HTML report links.
 
 Manifest sample paths are relative to the extracted ZIP root. A minimal manifest structure is:
 
@@ -41,11 +42,12 @@ Manifest sample paths are relative to the extracted ZIP root. A minimal manifest
 }
 ```
 
-Use distinct, non-overlapping calibration and validation/test records. Labels must be integer class indices matching the model output. Preprocessing must match the model's training/export contract; the UI's initial defaults are not a substitute for verifying that contract.
+Use distinct, non-overlapping calibration and validation/test records. Labels must be integer class indices matching the model output. The preprocessing editor exposes input tensor name, image dimensions, NCHW/NHWC layout, RGB/BGR order, scale, per-channel mean/std and resize interpolation. Dimensions and input name are initialized from ONNX metadata when possible. Verify all values against the model training/export contract.
 
 ## API endpoints
 
 - `GET /api/health`
+- `POST /api/datasets/validate` — multipart manifest JSON + dataset ZIP preflight, including image decoding and archive coverage
 - `POST /api/models/inspect` — multipart ONNX upload and inspection
 - `GET /api/models/{model_id}/graph` — ONNX operators, tensor edges and inferred tensor metadata (bounded to 500 operators / 3,000 edges)
 - `POST /api/jobs` — multipart model ID, manifest JSON, dataset ZIP and config JSON
@@ -60,8 +62,7 @@ Use distinct, non-overlapping calibration and validation/test records. Labels mu
 - The current API stores job/model registries in process memory. Restarting the API loses lookup state; this is a local development service, not a multi-user production deployment.
 - The API has upload and ZIP extraction bounds, but does not yet implement authentication, persistent job storage, distributed workers, cancellation, quotas or retention policies. Do not expose it directly to the public internet.
 - Only standalone ONNX files are accepted by the initial upload flow; external tensor payloads are not bundled.
-- The graph canvas and inspector operator/tensor values are still sample UI data. The model cards use real intake metadata, but the interactive graph is not yet built from the uploaded ONNX protobuf.
-- Benchmark charts remain empty until a completed audit report is connected to chart rendering; the report itself contains measured values from the selected local environment.
+- The evaluator remains single-input image classification. The preprocessing controls cover the current RGB/BGR image contract; arbitrary multi-input, grayscale, video and detection pipelines need dedicated adapters.
 
 ## Open-source components
 
