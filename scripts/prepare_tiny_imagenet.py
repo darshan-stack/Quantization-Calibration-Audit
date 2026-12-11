@@ -106,7 +106,15 @@ def main() -> None:
                       key=lambda wnid: imagenet_indices[wnid])
     if len(eligible) < args.classes:
         raise RuntimeError("Not enough Tiny ImageNet synsets map to the model's ImageNet labels")
-    selected = eligible[:args.classes]
+    # Spread selected classes across the ImageNet index range instead of
+    # accidentally choosing only adjacent early classes.
+    if args.classes == 1:
+        selected = [eligible[len(eligible) // 2]]
+    else:
+        selected = [
+            eligible[round(i * (len(eligible) - 1) / (args.classes - 1))]
+            for i in range(args.classes)
+        ]
 
     annotations: dict[str, str] = {}
     annotation_file = extracted / "val" / "val_annotations.txt"
