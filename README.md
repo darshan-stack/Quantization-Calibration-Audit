@@ -163,3 +163,12 @@ A React + TypeScript frontend and FastAPI execution service live in [`apps/web`]
 ## License
 
 MIT.
+
+
+## Benchmark interpretation
+
+Completed audit reports retain paired FP32/INT8 measurements from the same evaluation records. The report includes top-1 accuracy and its Wilson interval, per-invocation P50/P95/P99 latency, mean latency, population standard deviation, throughput derived as the reciprocal of mean model-call latency, serialized ONNX model size, and paired prediction analysis.
+
+The Benchmarks workspace compares latency, accuracy and throughput in separate scales and lists the measured report history with model SHA-256, active ONNX Runtime provider, evaluation sample count and quality/performance metrics. It can export the available report history as CSV. Runs from different model hashes, providers, hosts or thread configurations should not be treated as controlled head-to-head comparisons.
+
+Latency measures synchronous session.run wall-clock time only. Image decoding, preprocessing, data transfer outside the runtime call, power, thermal behavior, accelerator utilization and end-to-end application latency are not included. Throughput is the reciprocal of mean single-invocation latency, not a batched or sustained production throughput measurement. Use a representative held-out dataset and the intended deployment hardware before making deployment claims.
