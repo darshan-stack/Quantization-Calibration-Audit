@@ -58,6 +58,41 @@ def _collect(model_path: Path, reader: Any, destination: Path) -> dict[str, list
     return collect_activations(str(destination), reader)
 
 
+def _rank_activation_errors(errors: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Aggregate paired activation error observations into a tensor-level ranking."""
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for item in errors:
+        grouped.setdefault(item["tensor"], []).append(item)
+    ranking: list[dict[str, Any]] = []
+    for tensor_name, observations in grouped.items():
+        valid = [
+            float(item["normalized_rmse"])
+            for item in observations
+            if item["normalized_rmse"] is not None
+        ]
+        absolute = [
+            float(item["mean_absolute_error"])
+            for item in observations
+            if item["mean_absolute_error"] is not None
+        ]
+        ranking.append({
+            "tensor": tensor_name,
+            "producer_op": observations[0].get("producer_op"),
+            "sample_count": len(observations),
+            "valid_sample_count": len(valid),
+            "mean_normalized_rmse": float(np.mean(valid)) if valid else None,
+            "max_normalized_rmse": float(np.max(valid)) if valid else None,
+            "mean_absolute_error": float(np.mean(absolute)) if absolute else None,
+        })
+    ranking.sort(
+        key=lambda item: (
+            item["mean_normalized_rmse"] is None,
+            -(item["mean_normalized_rmse"] or 0.0),
+        )
+    )
+    return ranking
+
+
 def debug_quantization_loss(
     float_model: str | Path,
     quantized_model: str | Path,
@@ -144,41 +179,11 @@ def debug_quantization_loss(
             -(item["normalized_rmse"] or 0.0),
         )
     )
-    grouped: dict[str, list[dict[str, Any]]] = {}
-    for item in errors:
-        grouped.setdefault(item["tensor"], []).append(item)
-    layer_ranking: list[dict[str, Any]] = []
-    for tensor_name, observations in grouped.items():
-        valid = [
-            float(item["normalized_rmse"])
-            for item in observations
-            if item["normalized_rmse"] is not None
-        ]
-        absolute = [
-            float(item["mean_absolute_error"])
-            for item in observations
-            if item["mean_absolute_error"] is not None
-        ]
-        layer_ranking.append({
-            "tensor": tensor_name,
-            "producer_op": observations[0].get("producer_op"),
-            "sample_count": len(observations),
-            "valid_sample_count": len(valid),
-            "mean_normalized_rmse": float(np.mean(valid)) if valid else None,
-            "max_normalized_rmse": float(np.max(valid)) if valid else None,
-            "mean_absolute_error": float(np.mean(absolute)) if absolute else None,
-        })
-    layer_ranking.sort(
-        key=lambda item: (
-            item["mean_normalized_rmse"] is None,
-            -(item["mean_normalized_rmse"] or 0.0),
-        )
-    )
     report = {
         **base,
         "status": "completed",
         "activation_comparisons": errors[:sample_limit],
-        "layer_error_ranking": layer_ranking,
+        "layer_error_ranking": _rank_activation_errors(errors),
         "matched_comparison_count": len(errors),
         "matched_tensor_count": len(layer_ranking),
         "interpretation": (
