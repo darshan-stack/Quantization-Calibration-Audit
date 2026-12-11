@@ -215,10 +215,10 @@ def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
         },
         metrics={
             "fp32_top1_accuracy": _metric(
-                fp32["top1_accuracy"], "ratio", fp32["sample_count"]
+                fp32["top1_accuracy"], "ratio", fp32["sample_count"], fp32["accuracy_confidence_interval"]
             ),
             "int8_top1_accuracy": _metric(
-                int8["top1_accuracy"], "ratio", int8["sample_count"]
+                int8["top1_accuracy"], "ratio", int8["sample_count"], int8["accuracy_confidence_interval"]
             ),
             "accuracy_drop": _metric(
                 comparison["accuracy_drop_pp"],
@@ -253,7 +253,7 @@ def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
         gates=gates,
         slices=slice_results,
         warnings=[
-            "Initial evaluator: single-input image classification with integer class-index labels.",
+            "Initial evaluator: single-input image classification with integer class-index labels.",\n            "Accuracy confidence intervals use the 95% Wilson score method; interpret cautiously for small or non-representative evaluation sets.",
             (
                 "Latency is measured on the selected ONNX Runtime provider in this "
                 "environment; it is not a target-device guarantee."
