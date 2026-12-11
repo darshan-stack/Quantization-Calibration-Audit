@@ -1,8 +1,8 @@
 # Copy and edit paths/input_name to match the exact ONNX export.
 project_name: MobileNetV2 real-world CV validation
-model_path: ../models/mobilenetv2.fp32.onnx
-dataset_manifest: ../../../../data/cv-dataset/qca/manifest.json
-dataset_root: ../../../../data/cv-dataset
+model_path: /data/models/mobilenetv2.fp32.onnx
+dataset_manifest: /data/cv-dataset/qca/manifest.json
+dataset_root: /data/cv-dataset
 
 output_dir: ../../../runs/real-world-cv/mobilenetv2
 max_accuracy_drop_pp: 1.0
