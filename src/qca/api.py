@@ -20,6 +20,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict
 
+from qca.calibration import ImagePreprocessing
 from qca.config import AuditConfig
 from qca.datasets import DatasetManifest, audit_manifest
 from qca.onnx_intake import inspect_onnx_model
@@ -139,6 +140,7 @@ def _safe_extract_zip(archive_path: Path, destination: Path) -> None:
             if (
                 member.is_absolute()
                 or not name
+                or not member.parts
                 or "\\" in name
                 or any(p in {"", ".", ".."} for p in member.parts)
             ):
@@ -474,6 +476,7 @@ async def create_job(
         if not isinstance(config, dict):
             raise ValueError("Expected JSON object")
         AuditConfig.model_validate(config)
+        ImagePreprocessing.model_validate(config.get("preprocessing", {}))
     except Exception as exc:
         raise HTTPException(status_code=422, detail=f"Invalid audit config: {exc}") from exc
     manifest_bytes = await _read_upload(manifest, MAX_MANIFEST_BYTES)
