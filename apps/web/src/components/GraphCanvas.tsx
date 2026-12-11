@@ -1,65 +1,52 @@
 import { useMemo } from "react";
 import {
-  Background,
-  BackgroundVariant,
-  Controls,
-  MiniMap,
-  ReactFlow,
-  useEdgesState,
-  useNodesState,
-  type NodeProps,
-  type NodeTypes,
+  Background, BackgroundVariant, Controls, MiniMap, ReactFlow,
+  useEdgesState, useNodesState, type NodeProps, type NodeTypes,
 } from "@xyflow/react";
-import { Box, CircleDot, Cpu, Layers3 } from "lucide-react";
-import { initialGraphEdges, initialGraphNodes, type GraphNodeData } from "../data/workspace";
+import { Box, Cpu, Database } from "lucide-react";
+import type { QcaGraph, QcaGraphNode } from "../lib/api";
 
-function OperatorNode({ data, selected }: NodeProps & { data: GraphNodeData }) {
-  const Icon = data.op === "INPUT" || data.op === "OUTPUT" ? Box : Cpu;
+function QcaNode({ data, selected }: NodeProps<QcaGraphNode>) {
+  const Icon = data.kind === "input" ? Box : data.kind === "initializer" ? Database : Cpu;
   return (
-    <article className={`graph-node ${data.accent} ${selected ? "selected" : ""}`}>
+    <article className={`graph-node ${data.kind} ${selected ? "selected" : ""}`}>
       <div className="node-topline">
-        <span className="node-kind"><Icon size={12} />{data.op}</span>
-        <span className={`node-precision ${data.quantization.toLowerCase().replace("/", "")}`}>{data.quantization}</span>
+        <span className="node-kind"><Icon size={12} />{data.kind.toUpperCase()}</span>
+        {data.op_type && <span className="node-precision">{data.op_type}</span>}
       </div>
-      <div className="node-title">{data.title}</div>
+      <div className="node-title">{data.label}</div>
       <div className="node-detail">{data.detail}</div>
-      <div className="node-meta"><span>{data.shape}</span><span>{data.dtype}</span></div>
-      <div className="node-foot"><span><CircleDot size={10} />{data.status === "selected" ? "INSPECTED" : "READY"}</span><b>{data.duration}</b></div>
+      {data.outputs?.length ? <div className="node-meta"><span>OUT</span><span>{data.outputs.length} tensor(s)</span></div> : null}
     </article>
   );
 }
+const nodeTypes: NodeTypes = { qca: QcaNode };
 
-const nodeTypes: NodeTypes = { operator: OperatorNode, tensor: OperatorNode };
-
-export function GraphCanvas() {
-  const [nodes, , onNodesChange] = useNodesState(initialGraphNodes);
-  const [edges, , onEdgesChange] = useEdgesState(initialGraphEdges);
-  const nodeTypesMemo = useMemo(() => nodeTypes, []);
-
+export function GraphCanvas({ graph }: { graph: QcaGraph }) {
+  const [nodes, , onNodesChange] = useNodesState(graph.nodes);
+  const [edges, , onEdgesChange] = useEdgesState(graph.edges);
+  const memoTypes = useMemo(() => nodeTypes, []);
   return (
-    <div className="graph-wrap">
+    <div className="graph-wrap real-graph-wrap">
       <div className="graph-toolbar">
-        <div className="graph-legend"><span><i className="dot blue" />INT8 operator</span><span><i className="dot lime" />Activation</span><span><i className="dot paper" />Tensor I/O</span></div>
-        <div className="graph-toolbar-right"><span><Layers3 size={13} /> {nodes.length} nodes · {edges.length} edges</span></div>
+        <div className="graph-legend">
+          <span><i className="dot paper" />Input / weights</span>
+          <span><i className="dot blue" />ONNX operators</span>
+          <span><i className="dot lime" />Tensor connections</span>
+        </div>
+        <div className="graph-toolbar-right"><span>{nodes.length} visible nodes · {edges.length} tensor edges</span></div>
       </div>
       <div className="graph-viewport">
-        <ReactFlow
-          nodes={nodes}
-          edges={edges}
-          onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
-          nodeTypes={nodeTypesMemo}
-          fitView
-          fitViewOptions={{ padding: 0.14 }}
-          minZoom={0.25}
-          maxZoom={1.5}
-          proOptions={{ hideAttribution: true }}
-        >
+        <ReactFlow nodes={nodes} edges={edges} onNodesChange={onNodesChange}
+          onEdgesChange={onEdgesChange} nodeTypes={memoTypes} fitView
+          fitViewOptions={{ padding: 0.18 }} minZoom={0.08} maxZoom={1.8}
+          proOptions={{ hideAttribution: true }}>
           <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="#303238" />
-          <MiniMap pannable zoomable nodeColor={(node) => node.data.accent === "blue" ? "#3978ff" : node.data.accent === "lime" ? "#b6f36b" : "#a5a49e"} maskColor="rgba(16,17,20,.76)" />
+          <MiniMap pannable zoomable nodeColor={n => n.data.kind === "operator" ? "#3978ff" : "#b6f36b"} maskColor="rgba(16,17,20,.76)" />
           <Controls showInteractive={false} />
         </ReactFlow>
       </div>
+      {graph.truncated && <p className="muted-copy graph-warning">Large graph: showing a bounded view (up to 500 operators and 3,000 tensor connections). Full model metadata remains available below.</p>}
     </div>
   );
 }
