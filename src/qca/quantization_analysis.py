@@ -179,15 +179,15 @@ def analyze_quantization_graph(
         })
 
     source_operator_counts = Counter(node.op_type for node in source.graph.node)
-    quantized_operator_counts = collections.Counter(node.op_type for node in quantized.graph.node)
+    quantized_operator_counts = Counter(node.op_type for node in quantized.graph.node)
     qdq_outputs = {
         output
         for node in quantized.graph.node
         if node.op_type in {"DequantizeLinear", "QuantizeLinear"}
         for output in node.output
     }
-    quantized_compute_counts: collections.Counter[str] = Counter()
-    unquantized_compute_counts: collections.Counter[str] = collections.Counter()
+    quantized_compute_counts: Counter[str] = Counter()
+    unquantized_compute_counts: Counter[str] = Counter()
     for node in quantized.graph.node:
         if node.op_type in {"QuantizeLinear", "DequantizeLinear"}:
             continue
