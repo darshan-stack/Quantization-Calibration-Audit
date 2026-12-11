@@ -33,13 +33,12 @@ function App() {
   const [selectedFile,setSelectedFile]=useState<File|null>(null),[manifestFile,setManifestFile]=useState<File|null>(null),[archive,setArchive]=useState<File|null>(null);
   const [model,setModel]=useState<QcaModel|null>(null),[manifestStats,setManifestStats]=useState<{total:number;calibration:number;validation:number;test:number;labelled:number}|null>(null);
   const [manifestRows,setManifestRows]=useState<Array<{sample_id:string;path:string;split:string;label?:string|null}>>([]),[manifestError,setManifestError]=useState<string|null>(null),[busy,setBusy]=useState(false);
-  const [jobEvents,setJobEvents]=useState<QcaJobEvent[]>([]);
   const api=useMemo(()=>new QcaApiClient(),[]);
   function navigate(next:Page){setPage(next);history.pushState({}, "", "/"+(next==="Model explorer"?"models":next.toLowerCase()));setApiError(null);}
   useEffect(()=>{const pop=()=>setPage(routeMap[location.pathname.split("/").filter(Boolean)[0]??"overview"]??"Overview");addEventListener("popstate",pop);return()=>removeEventListener("popstate",pop);},[]);
   async function refresh(){try{const h=await api.health();setApiOnline(h.status==="ok");setRuns(await api.listRuns());}catch{setApiOnline(false);}}
   useEffect(()=>{void refresh();const id=setInterval(()=>void refresh(),5000);return()=>clearInterval(id);},[]);
-  useEffect(()=>{if(!job?.job_id||job.state==="completed"||job.state==="failed")return;return api.subscribeToJob(job.job_id,e=>{setJob(e);setJobEvents(old=>[...old,e]);if(e.state==="completed"||e.state==="failed")void refresh();});},[api,job?.job_id,job?.state]);
+  useEffect(()=>{if(!job?.job_id||job.state==="completed"||job.state==="failed")return;return api.subscribeToJob(job.job_id,e=>{setJob(e);if(e.state==="completed"||e.state==="failed")void refresh();});},[api,job?.job_id,job?.state]);
   async function inspectModel(){if(!selectedFile)return;setBusy(true);setApiError(null);try{setModel(await api.inspectModel(selectedFile));}catch(e){setApiError(e instanceof Error?e.message:String(e));}finally{setBusy(false);}}
   async function validateManifest(file:File){
     setManifestFile(file);setManifestError(null);setManifestStats(null);setManifestRows([]);
@@ -55,7 +54,7 @@ function App() {
   }
   async function startAudit(){
     if(!model||!manifestFile||!archive||!manifestStats||manifestError)return;
-    setBusy(true);setApiError(null);setJob(null);setJobEvents([]);
+    setBusy(true);setApiError(null);setJob(null);
     try{
       const form=new FormData();form.set("model_id",model.model_id);form.set("manifest",manifestFile);form.set("dataset_archive",archive);
       form.set("config_json",JSON.stringify({project_name:"QCA Laboratory experiment",calibration_samples:256,seed:0,quant_format:"QDQ",activation_type:"QUInt8",weight_type:"QInt8",calibration_method:"MinMax",per_channel:true,reduce_range:false,execution_provider:"CPUExecutionProvider",evaluation_split:"validation",warmup_runs:10,benchmark_runs:100,intra_op_num_threads:0,inter_op_num_threads:0,max_accuracy_drop_pp:1.0}));
