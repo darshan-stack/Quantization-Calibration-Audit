@@ -116,8 +116,22 @@ def evaluate_classifier(
                 f"Invalid classifier output for sample {record.sample_id}: "
                 "expected at least two finite class scores"
             )
-        prediction = str(int(np.argmax(scores)))
-        expected = str(record.label)
+        prediction_index = int(np.argmax(scores))
+        try:
+            expected_index = int(str(record.label))
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                f"Classification label for sample {record.sample_id!r} must be an "
+                "integer class index; map semantic labels to model output indices "
+                "in the dataset manifest."
+            ) from exc
+        if expected_index < 0 or expected_index >= scores.size:
+            raise ValueError(
+                f"Class index {expected_index} for sample {record.sample_id!r} is "
+                f"outside model output range [0, {scores.size - 1}]"
+            )
+        prediction = str(prediction_index)
+        expected = str(expected_index)
         is_correct = prediction == expected
         correct += int(is_correct)
         bucket = per_class.setdefault(expected, {"correct": 0, "total": 0})
