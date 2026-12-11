@@ -1,50 +1,50 @@
 # Production roadmap
 
-## Stage 0 - Bootstrap (current)
-- [x] Strict configuration model and safe YAML loading
-- [x] Experiment/report contracts
+## Implemented in the current branch
+
+- [x] Strict YAML configuration and typed report contracts
 - [x] Accuracy-drop and latency metric primitives
-- [x] Atomic JSON report writer
-- [x] Basic unit tests
+- [x] Atomic JSON report writer and self-contained HTML report
+- [x] ONNX model intake, checker validation, graph metadata and provenance hash
+- [x] Dataset manifest validation, safe paths, duplicate detection and split leakage checks
+- [x] Deterministic calibration selection, preprocessing fingerprint and ORT reader
+- [x] ONNX Runtime static PTQ adapter: QDQ/QOperator and calibration/type options
+- [x] Paired FP32/INT8 classification evaluation on identical sample IDs
+- [x] Per-class accuracy, p50/p95/p99 latency, throughput and model footprint
+- [x] Accuracy and optional latency gates, JSON/HTML artifacts and config snapshot
+- [x] CLI: validate-config, inspect-model and audit
+- [x] ONNX Runtime activation-level quantization-loss debugging adapter
+- [x] Documentation and multi-version CI workflow
 
-## Stage 1 - Dataset and model intake
-- [ ] Model metadata and graph validation
-- [ ] Dataset manifest with split isolation and file hashes
-- [ ] Deterministic preprocessing contract
-- [ ] Calibration sample coverage and class/slice distribution audit
-- [ ] Data leakage and duplicate detection
+## Next engineering milestones
 
-## Stage 2 - ONNX Runtime PTQ
-- [ ] CalibrationDataReader implementation
-- [ ] Static quantization adapter (QDQ baseline)
-- [ ] Configurable MinMax, Entropy and Percentile calibration
-- [ ] Target-aware activation/weight types and per-channel configuration
-- [ ] Unsupported operator report and graph validation
+1. **Reliable integration tests**
+   - Tiny deterministic ONNX classifier fixture.
+   - Full CI smoke test covering model intake -> PTQ -> evaluation -> report.
+   - Verify ORT API compatibility across the supported version range.
+2. **Data-slice quality**
+   - Slice metrics from manifest metadata (lighting, weather, distance, class).
+   - Minimum slice support thresholds and confidence intervals.
+3. **Runtime profiling**
+   - Peak RSS and accelerator memory where runtime exposes it.
+   - Hardware/provider/thread/OS fingerprints; warmup and repetitions.
+   - Optional power measurement only where a real supported sensor interface exists.
+4. **Baseline and regression system**
+   - Baseline registry keyed by model, dataset, preprocessing, runtime and target.
+   - Compare two audit runs and export CI gate results.
+5. **Broader task adapters**
+   - Object detection metrics and matching policy.
+   - Segmentation metrics.
+   - Keep each runtime and quantization stack isolated behind its own adapter.
+6. **Release engineering**
+   - Dependency lock, SBOM, vulnerability scan and release automation.
+   - Reproducible example dataset/model fixture with appropriate licensing.
 
-## Stage 3 - Evaluation
-- [ ] Task evaluator plugin interface
-- [ ] FP32/INT8 paired evaluation
-- [ ] Slice-level metrics and confidence intervals
-- [ ] Latency p50/p95/p99, throughput and memory
-- [ ] Warm-up, synchronization and repeatability rules
+## Explicit non-goals
 
-## Stage 4 - Regression and reporting
-- [ ] Threshold policy and explainable gate results
-- [ ] Baseline registry keyed by model/data/runtime/hardware fingerprints
-- [ ] JSON schema versioning and HTML report
-- [ ] Artifact hashes and reproducibility manifest
-- [ ] Compare two audit runs
-
-## Stage 5 - Production process
-- [ ] CLI commands for validate, calibrate, quantize, evaluate, audit
-- [ ] CI smoke tests on small deterministic fixture model
-- [ ] Scheduled regression benchmark (hardware-tagged runners)
-- [ ] Supply-chain checks, pinned lockfiles, SBOM and vulnerability scan
-- [ ] Documentation, examples and release process
-
-## Explicit non-goals for initial release
-- Do not promise hard latency guarantees from shared CI hardware.
-- Do not compare speed numbers across different hardware/provider/thread settings.
-- Do not claim universal INT8 acceleration.
-- Do not mix PyTorch eager/PT2E, TorchAO and ONNX Runtime quantization formats in one adapter.
-- Do not calibrate against validation/test data.
+- No hard real-time guarantees from shared CI runners.
+- No universal claim that INT8 is faster or smaller for all graphs/providers.
+- No comparing latency values from different hardware/provider/thread configurations.
+- No blending ONNX Runtime, TorchAO, AIMET and TensorRT quantization representations
+  into one adapter.
+- No calibration against validation or test records.
