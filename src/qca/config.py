@@ -20,6 +20,10 @@ class AuditConfig(BaseModel):
     intra_op_num_threads: int = Field(default=0, ge=0)
     inter_op_num_threads: int = Field(default=0, ge=0)
     calibration_samples: int = Field(default=256, ge=1)
+    activation_debug_samples: int = Field(
+        default=0, ge=0,
+        description="Calibration samples for intermediate activation diagnostics; 0 disables it.",
+    )
     quant_format: str = "QDQ"
     activation_type: str = "QUInt8"
     weight_type: str = "QInt8"
