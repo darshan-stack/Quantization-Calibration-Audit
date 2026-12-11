@@ -228,7 +228,10 @@ def get_model_graph(model_id: str) -> dict[str, Any]:
     with LOCK:
         record = MODELS.get(model_id)
     if record is None:
-        raise HTTPException(status_code=404, detail="Inspect the ONNX model before requesting its graph")
+        raise HTTPException(
+            status_code=404,
+            detail="Inspect the ONNX model before requesting its graph",
+        )
     try:
         import onnx
         from onnx import helper
