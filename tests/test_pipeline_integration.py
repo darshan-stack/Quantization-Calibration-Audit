@@ -315,3 +315,32 @@ def test_api_upload_to_real_int8_report_end_to_end(monkeypatch, tmp_path):
     assert (run_dir / "audit.html").is_file()
     assert client.get(f"/api/runs/{run_id}/report.json").status_code == 200
     assert client.get(f"/api/runs/{run_id}/report.html").status_code == 200
+
+
+def test_api_returns_real_onnx_graph_and_intermediate_tensor_metadata(monkeypatch, tmp_path):
+    model_path = tmp_path / "classifier.onnx"
+    _write_classifier(model_path)
+    monkeypatch.setattr(api, "DATA_ROOT", tmp_path / "api-data")
+    api.MODELS.clear()
+    client = TestClient(api.app)
+    inspected = client.post(
+        "/api/models/inspect",
+        files={"file": ("classifier.onnx", model_path.read_bytes(), "application/octet-stream")},
+    )
+    assert inspected.status_code == 200, inspected.text
+    graph_response = client.get(f"/api/models/{inspected.json()['model_id']}/graph")
+    assert graph_response.status_code == 200, graph_response.text
+    graph = graph_response.json()
+    assert graph["operator_count"] == 4
+    assert graph["tensor_count"] >= 6
+    operator_types = {
+        node["data"].get("op_type")
+        for node in graph["nodes"]
+        if node["data"]["kind"] == "operator"
+    }
+    assert operator_types == {
+        "Conv", "Relu", "GlobalAveragePool", "Flatten"
+    }
+    assert any(edge["label"] == "features" for edge in graph["edges"])
+    assert graph["tensor_metadata"]["features"]["dtype"] == "FLOAT"
+    assert graph["tensor_metadata"]["features"]["shape"] == [1, 2, 8, 8]

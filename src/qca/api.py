@@ -222,6 +222,133 @@ async def inspect_model(file: Annotated[UploadFile, File()]) -> dict[str, Any]:
     return result
 
 
+@app.get("/api/models/{model_id}/graph")
+def get_model_graph(model_id: str) -> dict[str, Any]:
+    """Return a bounded, tensor-connected graph derived from the uploaded ONNX model."""
+    with LOCK:
+        record = MODELS.get(model_id)
+    if record is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Inspect the ONNX model before requesting its graph",
+        )
+    try:
+        import onnx
+        from onnx import helper
+        model = onnx.load_model(str(record["path"]), load_external_data=False)
+        try:
+            model = onnx.shape_inference.infer_shapes(model, strict_mode=False)
+        except Exception:
+            pass
+        graph = model.graph
+        tensor_info: dict[str, dict[str, Any]] = {}
+
+        def add_value(value: Any) -> None:
+            tensor = value.type.tensor_type
+            if not tensor.elem_type:
+                return
+            shape: list[int | str | None] = []
+            for dim in tensor.shape.dim:
+                if dim.HasField("dim_value"):
+                    shape.append(int(dim.dim_value))
+                elif dim.dim_param:
+                    shape.append(dim.dim_param)
+                else:
+                    shape.append(None)
+            tensor_info[value.name] = {
+                "shape": shape,
+                "dtype": onnx.TensorProto.DataType.Name(tensor.elem_type),
+            }
+
+        for value in [*graph.input, *graph.output, *graph.value_info]:
+            add_value(value)
+        for initializer in graph.initializer:
+            tensor_info[initializer.name] = {
+                "shape": list(initializer.dims),
+                "dtype": onnx.TensorProto.DataType.Name(initializer.data_type),
+            }
+
+        nodes: list[dict[str, Any]] = []
+        edges: list[dict[str, Any]] = []
+        producer: dict[str, str] = {}
+        consumer_inputs: list[tuple[str, str]] = []
+        max_nodes = 500
+        max_edges = 3000
+
+        def tensor_label(name: str) -> str:
+            info = tensor_info.get(name, {})
+            shape = info.get("shape")
+            dtype = info.get("dtype", "unknown")
+            shape_text = "×".join(str(x) for x in shape) if shape else "shape unknown"
+            return f"{name} · {dtype} · {shape_text}"
+
+        for index, value in enumerate(graph.input):
+            if value.name in {item.name for item in graph.initializer}:
+                continue
+            node_id = f"input-{index}"
+            nodes.append({"id": node_id, "type": "qca", "position": {"x": 0, "y": index * 105},
+                          "data": {"label": f"INPUT · {value.name}", "kind": "input",
+                                   "detail": tensor_label(value.name), "tensor": value.name}})
+            producer[value.name] = node_id
+
+        for index, value in enumerate(graph.initializer):
+            node_id = f"initializer-{index}"
+            nodes.append({"id": node_id, "type": "qca",
+                          "position": {"x": 0, "y": (len(nodes) + index) * 90},
+                          "data": {"label": f"WEIGHT · {value.name}", "kind": "initializer",
+                                   "detail": tensor_label(value.name), "tensor": value.name}})
+            producer[value.name] = node_id
+
+        for index, op in enumerate(graph.node[:max_nodes]):
+            node_id = f"node-{index}"
+            attrs = []
+            for attribute in op.attribute[:8]:
+                try:
+                    value = helper.get_attribute_value(attribute)
+                    rendered = str(value)
+                    if len(rendered) > 72:
+                        rendered = rendered[:69] + "..."
+                    attrs.append(f"{attribute.name}={rendered}")
+                except Exception:
+                    attrs.append(attribute.name)
+            outputs = [name for name in op.output if name]
+            nodes.append({
+                "id": node_id,
+                "type": "qca",
+                "position": {"x": (index + 1) * 245, "y": (index % 4) * 135},
+                "data": {"label": op.name or f"{op.op_type} · {index + 1}",
+                         "kind": "operator", "op_type": op.op_type,
+                         "detail": " · ".join(attrs) if attrs else "ONNX operator",
+                         "inputs": [name for name in op.input if name],
+                         "outputs": outputs,
+                         "attributes": attrs},
+            })
+            for output in outputs:
+                producer[output] = node_id
+            for input_name in op.input:
+                if input_name:
+                    consumer_inputs.append((node_id, input_name))
+
+        for index, (target, tensor_name) in enumerate(consumer_inputs):
+            source = producer.get(tensor_name)
+            if source and source != target and len(edges) < max_edges:
+                edges.append({
+                    "id": f"edge-{index}", "source": source, "target": target,
+                    "label": tensor_name, "type": "smoothstep", "animated": False,
+                    "data": tensor_info.get(tensor_name, {}),
+                })
+
+        truncated = len(graph.node) > max_nodes or len(consumer_inputs) > max_edges
+        return {
+            "model_id": model_id, "graph_name": graph.name,
+            "nodes": nodes, "edges": edges, "tensor_count": len(tensor_info),
+            "operator_count": len(graph.node), "truncated": truncated,
+            "tensor_metadata": tensor_info,
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Unable to build ONNX graph: {exc}") from exc
+
+
 @app.post("/api/jobs", status_code=202)
 async def create_job(
     model_id: Annotated[str, Form()],
