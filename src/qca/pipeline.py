@@ -141,7 +141,14 @@ def run_audit(
                 source,
                 quantized_path,
                 output / "activation-debug",
-                reader=reader,
+                reader=DeterministicCalibrationDataReader(
+                    manifest,
+                    root,
+                    preprocessing,
+                    limit=min(config.activation_debug_samples, config.calibration_samples),
+                    seed=config.seed,
+                    validate_dataset=False,
+                ),
                 sample_limit=config.activation_debug_samples,
             )
         except (ValueError, RuntimeError, OSError, ImportError) as exc:
