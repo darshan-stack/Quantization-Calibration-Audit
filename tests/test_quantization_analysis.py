@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import onnx
 import numpy as np
 import pytest
-import onnx
 from onnx import TensorProto, helper, numpy_helper
 
 from qca.quantization_analysis import analyze_quantization_graph
