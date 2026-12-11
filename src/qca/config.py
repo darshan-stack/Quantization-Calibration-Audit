@@ -20,7 +20,7 @@ class AuditConfig(BaseModel):
     quant_format: str = "QDQ"
     activation_type: str = "QUInt8"
     weight_type: str = "QInt8"
-    calibration_method: str = "MinMax"
+    calibration_method: str = "MinMax"\n    model_path: str | None = None\n    dataset_manifest: str | None = None\n    dataset_root: str | None = None\n    preprocessing: dict[str, Any] = Field(default_factory=dict)\n    seed: int = 0\n    per_channel: bool = True\n    reduce_range: bool = False\n    execution_provider: str = "CPUExecutionProvider"\n    evaluation_split: str = "validation"\n    max_p95_latency_ms: float | None = Field(default=None, gt=0)\n
 
     @model_validator(mode="after")
     def validate_choices(self) -> AuditConfig:
