@@ -289,6 +289,9 @@ def _run_job(job: JobRecord, data: dict[str, Any]) -> None:
             }
         )
         config = AuditConfig.model_validate(raw)
+        # run_audit resolves all inputs relative to this file and requires it to exist.
+        # JSON is a valid YAML document, so persist the exact submitted configuration.
+        config_path.write_text(json.dumps(raw, indent=2), encoding="utf-8")
         report_path = run_audit(config, config_path, progress_callback=job.emit)
         report = json.loads(report_path.read_text(encoding="utf-8"))
         run_id = str(report.get("run_id", report_path.parent.name))

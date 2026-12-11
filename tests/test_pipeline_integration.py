@@ -1,16 +1,21 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
+import time
+import zipfile
 
 import numpy as np
 import onnx
 import onnxruntime  # noqa: F401 - ensures the real runtime is installed for this integration test
 import pytest
 import yaml
+from fastapi.testclient import TestClient
 from onnx import TensorProto, helper, numpy_helper
 from PIL import Image
 
+from qca import api
 from qca.config import AuditConfig
 from qca.pipeline import run_audit
 
@@ -209,3 +214,104 @@ def test_invalid_evaluation_label_fails_before_run_directory_creation(tmp_path):
     with pytest.raises(ValueError, match="integer class index"):
         run_audit(AuditConfig.model_validate(raw_config), config_path)
     assert not (tmp_path / "runs").exists()
+
+
+
+def test_api_upload_to_real_int8_report_end_to_end(monkeypatch, tmp_path):
+    """Exercise model upload, dataset ZIP extraction, real PTQ and report downloads."""
+    model_dir = tmp_path / "source"
+    dataset_dir = tmp_path / "dataset"
+    model_dir.mkdir()
+    dataset_dir.mkdir()
+    model_path = model_dir / "classifier.onnx"
+    _write_classifier(model_path)
+    manifest_path = _make_dataset(dataset_dir)
+
+    archive_buffer = io.BytesIO()
+    with zipfile.ZipFile(archive_buffer, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+        for image_path in dataset_dir.glob("*.png"):
+            bundle.write(image_path, arcname=image_path.name)
+
+    data_root = tmp_path / "api-data"
+    monkeypatch.setattr(api, "DATA_ROOT", data_root)
+    api.JOBS.clear()
+    api.MODELS.clear()
+    api.RUNS.clear()
+    client = TestClient(api.app)
+
+    inspected = client.post(
+        "/api/models/inspect",
+        files={"file": ("classifier.onnx", model_path.read_bytes(), "application/octet-stream")},
+    )
+    assert inspected.status_code == 200, inspected.text
+    model_id = inspected.json()["model_id"]
+
+    config = {
+        "project_name": "QCA API end-to-end",
+        "calibration_samples": 2,
+        "seed": 17,
+        "quant_format": "QDQ",
+        "activation_type": "QUInt8",
+        "weight_type": "QInt8",
+        "calibration_method": "MinMax",
+        "per_channel": True,
+        "reduce_range": False,
+        "execution_provider": "CPUExecutionProvider",
+        "evaluation_split": "validation",
+        "warmup_runs": 1,
+        "benchmark_runs": 2,
+        "max_accuracy_drop_pp": 100.0,
+        "preprocessing": {
+            "input_name": "images",
+            "height": 8,
+            "width": 8,
+            "layout": "NCHW",
+            "color_order": "RGB",
+            "scale": 0.00392156862745098,
+            "mean": [0.0, 0.0, 0.0],
+            "std": [1.0, 1.0, 1.0],
+            "interpolation": "bilinear",
+        },
+    }
+    submitted = client.post(
+        "/api/jobs",
+        data={"model_id": model_id, "config_json": json.dumps(config)},
+        files={
+            "manifest": (
+                "manifest.json",
+                manifest_path.read_bytes(),
+                "application/json",
+            ),
+            "dataset_archive": (
+                "dataset.zip",
+                archive_buffer.getvalue(),
+                "application/zip",
+            ),
+        },
+    )
+    assert submitted.status_code == 202, submitted.text
+    job_id = submitted.json()["job_id"]
+
+    deadline = time.monotonic() + 45
+    snapshot = submitted.json()
+    while time.monotonic() < deadline:
+        snapshot = client.get(f"/api/jobs/{job_id}").json()
+        if snapshot["state"] in {"completed", "failed"}:
+            break
+        time.sleep(0.1)
+
+    assert snapshot["state"] == "completed", snapshot
+    run_id = snapshot["run_id"]
+    report_response = client.get(f"/api/runs/{run_id}")
+    assert report_response.status_code == 200, report_response.text
+    report = report_response.json()
+    assert report["metrics"]["fp32_top1_accuracy"]["samples"] == 4
+    assert report["metrics"]["int8_top1_accuracy"]["samples"] == 4
+    assert report["environment"]["execution_provider_requested"] == "CPUExecutionProvider"
+
+    run_dir = data_root / "jobs" / job_id / "runs" / run_id
+    assert (run_dir / "model.int8.onnx").is_file()
+    assert (run_dir / "audit.json").is_file()
+    assert (run_dir / "audit.html").is_file()
+    assert client.get(f"/api/runs/{run_id}/report.json").status_code == 200
+    assert client.get(f"/api/runs/{run_id}/report.html").status_code == 200
