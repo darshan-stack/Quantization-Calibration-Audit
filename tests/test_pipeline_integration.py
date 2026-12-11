@@ -333,7 +333,12 @@ def test_api_returns_real_onnx_graph_and_intermediate_tensor_metadata(monkeypatc
     graph = graph_response.json()
     assert graph["operator_count"] == 4
     assert graph["tensor_count"] >= 6
-    assert {node["data"].get("op_type") for node in graph["nodes"] if node["data"]["kind"] == "operator"} == {
+    operator_types = {
+        node["data"].get("op_type")
+        for node in graph["nodes"]
+        if node["data"]["kind"] == "operator"
+    }
+    assert operator_types == {
         "Conv", "Relu", "GlobalAveragePool", "Flatten"
     }
     assert any(edge["label"] == "features" for edge in graph["edges"])
