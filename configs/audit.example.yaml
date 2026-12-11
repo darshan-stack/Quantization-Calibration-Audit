@@ -12,6 +12,8 @@ max_accuracy_drop_pp: 1.0
 warmup_runs: 5
 benchmark_runs: 30
 calibration_samples: 125
+# Set > 0 to compare intermediate FP32/INT8 activations on calibration samples.
+activation_debug_samples: 0
 seed: 42
 
 quant_format: QDQ
