@@ -58,7 +58,9 @@ def audit_manifest(manifest: DatasetManifest, root: str | Path) -> dict:
         ids.add(sample.sample_id)
 
         if "\\" in sample.path or "\\x00" in sample.path:
-            raise ValueError(f"Sample path contains an invalid separator or null byte: {sample.path}")
+            raise ValueError(
+                f"Sample path contains an invalid separator or null byte: {sample.path}"
+            )
         relative = Path(sample.path)
         if relative.is_absolute():
             raise ValueError(f"Sample path must be relative: {sample.path}")
@@ -105,5 +107,7 @@ def audit_manifest(manifest: DatasetManifest, root: str | Path) -> dict:
         "unique_sample_ids": len(ids),
         "cross_split_content_duplicates": 0,
         "duplicate_content_groups": duplicate_content_groups,
-        "duplicate_content_sample_count": sum(len(group["samples"]) for group in duplicate_content_groups),
+        "duplicate_content_sample_count": sum(
+            len(group["samples"]) for group in duplicate_content_groups
+        ),
     }
