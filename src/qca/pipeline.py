@@ -268,6 +268,14 @@ def run_audit(
             "fp32_p99_latency": _metric(
                 fp32["latency_ms"]["p99_ms"], "ms", fp32["latency_observations"]
             ),
+            "fp32_latency_stddev": _metric(
+                fp32["latency_ms"]["stddev_ms"], "ms", fp32["latency_observations"]
+            ),
+            "fp32_throughput": _metric(
+                fp32["throughput_samples_per_second"],
+                "samples_per_second",
+                fp32["latency_observations"],
+            ),
             "int8_p50_latency": _metric(
                 int8["latency_ms"]["p50_ms"], "ms", int8["latency_observations"]
             ),
@@ -276,6 +284,14 @@ def run_audit(
             ),
             "int8_p99_latency": _metric(
                 int8["latency_ms"]["p99_ms"], "ms", int8["latency_observations"]
+            ),
+            "int8_latency_stddev": _metric(
+                int8["latency_ms"]["stddev_ms"], "ms", int8["latency_observations"]
+            ),
+            "int8_throughput": _metric(
+                int8["throughput_samples_per_second"],
+                "samples_per_second",
+                int8["latency_observations"],
             ),
             "speedup": _metric(comparison["speedup"], "ratio", int8["sample_count"]),
             "model_size_reduction": _metric(
