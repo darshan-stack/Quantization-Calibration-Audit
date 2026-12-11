@@ -117,8 +117,8 @@ def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
         status=status,
         model={
             "source_path": str(source),
-            "source_sha256": model_manifest.sha256,
-            "source_size_bytes": model_manifest.size_bytes,
+            "source_sha256": model_manifest.model_sha256,
+            "source_size_bytes": model_manifest.model_size_bytes,
             "quantized_path": str(quantized_path),
             "quantized_sha256": _sha256(quantized_path),
             "quantized_size_bytes": quantized_path.stat().st_size,
