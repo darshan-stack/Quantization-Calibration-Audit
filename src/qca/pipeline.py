@@ -344,7 +344,12 @@ def run_audit(
     report_path = write_json_report(report, output / "audit.json")
     write_html_report(
         report,
-        {"fp32": fp32, "int8": int8, "comparison": comparison},
+        {
+            "fp32": fp32,
+            "int8": int8,
+            "comparison": comparison,
+            "quantization_intelligence": quantization_intelligence,
+        },
         output / "audit.html",
     )
     (output / "config.snapshot.yaml").write_text(
