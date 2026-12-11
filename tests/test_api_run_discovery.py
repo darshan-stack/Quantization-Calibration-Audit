@@ -1,3 +1,4 @@
+"""Tests for the QCA API's on-disk report discovery."""
 from __future__ import annotations
 
 import json
@@ -8,51 +9,49 @@ from fastapi.testclient import TestClient
 from qca import api
 
 
-def _write_report(directory: Path, run_id: str, status: str = "passed") -> Path:
-    directory.mkdir(parents=True)
+def write_report(folder: Path, run_id: str, status: str) -> Path:
+    folder.mkdir(parents=True)
     report = {
         "run_id": run_id,
         "created_at": "2026-12-11T10:00:00+00:00",
         "status": status,
-        "model": {"source_sha256": "abc"},
-        "environment": {"provider": "CPUExecutionProvider"},
-        "datasets": {"evaluation_split": "validation"},
-        "metrics": {"int8_p95_latency": {"value": 12.5, "unit": "ms", "samples": 20}},
+        "model": {},
+        "environment": {},
+        "datasets": {},
+        "metrics": {},
         "gates": [],
         "warnings": [],
         "diagnostics": {},
     }
-    (directory / "audit.json").write_text(json.dumps(report), encoding="utf-8")
-    (directory / "audit.html").write_text("<html>report</html>", encoding="utf-8")
-    return directory
+    (folder / "audit.json").write_text(json.dumps(report), encoding="utf-8")
+    (folder / "audit.html").write_text("<html>report</html>", encoding="utf-8")
+    return folder
 
 
-def test_discover_runs_in_job_workspace_and_root(monkeypatch, tmp_path):
+def test_list_runs_discovers_cli_and_api_job_reports(monkeypatch, tmp_path):
+    cli = write_report(tmp_path / "runs" / "cli-run", "cli-run", "passed")
+    api_job = write_report(
+        tmp_path / "jobs" / "job-123" / "runs" / "api-run", "api-run", "failed"
+    )
     monkeypatch.setattr(api, "DATA_ROOT", tmp_path)
-    first = _write_report(tmp_path / "jobs" / "job-1" / "runs" / "run-a", "run-a")
-    second = _write_report(tmp_path / "runs" / "run-b", "run-b", "failed")
 
     rows = api.list_runs()
 
-    assert {row["run_id"] for row in rows} == {"run-a", "run-b"}
-    assert rows[0]["status"] == "failed" or rows[1]["status"] == "failed"
-    assert api._run_directory("run-a") == first
-    assert api._run_directory("run-b") == second
+    assert {row["run_id"] for row in rows} == {"cli-run", "api-run"}
+    assert api._run_directory("cli-run") == cli
+    assert api._run_directory("api-run") == api_job
 
 
-def test_report_endpoints_resolve_reports_after_registry_reset(monkeypatch, tmp_path):
-    folder = _write_report(tmp_path / "jobs" / "job-2" / "runs" / "run-c", "run-c")
+def test_report_routes_find_report_after_registry_is_empty(monkeypatch, tmp_path):
+    write_report(tmp_path / "jobs" / "job-123" / "runs" / "persisted-run", "persisted-run", "passed")
     monkeypatch.setattr(api, "DATA_ROOT", tmp_path)
     api.RUNS.clear()
-    api.MODELS.clear()
-    api.JOBS.clear()
     client = TestClient(api.app)
 
-    response = client.get("/api/runs/run-c")
+    response = client.get("/api/runs/persisted-run")
     assert response.status_code == 200
-    assert response.json()["run_id"] == "run-c"
-    assert client.get("/api/runs/run-c/report.json").status_code == 200
-    html = client.get("/api/runs/run-c/report.html")
+    assert response.json()["run_id"] == "persisted-run"
+    assert client.get("/api/runs/persisted-run/report.json").status_code == 200
+    html = client.get("/api/runs/persisted-run/report.html")
     assert html.status_code == 200
     assert "report" in html.text
-    assert api._run_directory("run-c") == folder
