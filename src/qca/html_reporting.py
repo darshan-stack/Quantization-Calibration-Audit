@@ -33,6 +33,25 @@ def write_html_report(
         )
         for gate in report.gates
     )
+    slice_rows = "".join(
+        "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>".format(
+            html.escape(item.name),
+            item.count,
+            html.escape(
+                f"{item.metrics['fp32_top1_accuracy'].value:.4f}"
+                if item.metrics["fp32_top1_accuracy"].value is not None else "n/a"
+            ),
+            html.escape(
+                f"{item.metrics['int8_top1_accuracy'].value:.4f}"
+                if item.metrics["int8_top1_accuracy"].value is not None else "n/a"
+            ),
+            html.escape(
+                f"{item.metrics['accuracy_drop'].value:.3f}"
+                if item.metrics["accuracy_drop"].value is not None else "n/a"
+            ),
+        )
+        for item in report.slices
+    )
     detail_json = html.escape(json.dumps(details, indent=2, sort_keys=True))
     warnings = "".join(f"<li>{html.escape(item)}</li>" for item in report.warnings)
     status_color = "#137547" if report.status == "passed" else "#b42318"
