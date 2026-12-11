@@ -168,6 +168,9 @@ def test_real_onnx_ptq_pipeline_writes_reproducible_artifacts(tmp_path):
     assert (output_dir / "config.snapshot.yaml").is_file()
     assert report["model"]["quantized_sha256"]
     assert report["model"]["quantization"]["source_opset"] == 13
+    assert report["diagnostics"]["quantization_intelligence"]["schema_version"] == "1.0"
+    assert report["diagnostics"]["quantization_intelligence"]["source_weight_tensor_count"] >= 1
+    assert report["diagnostics"]["activation_debug"]["status"] == "disabled"
     provenance = report["diagnostics"]["provenance"]
     fingerprints = provenance["fingerprints"]
     assert len(fingerprints["config_snapshot_sha256"]) == 64
