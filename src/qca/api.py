@@ -36,6 +36,7 @@ MAX_MODEL_BYTES = 1024 * 1024 * 1024
 MAX_MANIFEST_BYTES = 32 * 1024 * 1024
 MAX_ARCHIVE_BYTES = 4 * 1024 * 1024 * 1024
 MAX_ARCHIVE_FILES = 100_000
+MAX_ARCHIVE_UNPACKED_BYTES = 8 * 1024 * 1024 * 1024
 TERMINAL_STATES = {"completed", "failed"}
 POOL = ThreadPoolExecutor(max_workers=max(1, int(os.environ.get("QCA_MAX_WORKERS", "1"))))
 
@@ -119,7 +120,11 @@ def _safe_extract_zip(archive_path: Path, destination: Path) -> None:
         entries = archive.infolist()
         if len(entries) > MAX_ARCHIVE_FILES:
             raise ValueError("Dataset archive contains too many entries")
+        if sum(entry.file_size for entry in entries) > MAX_ARCHIVE_UNPACKED_BYTES:
+            raise ValueError("Dataset archive expands beyond the configured size limit")
         for entry in entries:
+            if entry.flag_bits & 0x1:
+                raise ValueError("Encrypted dataset archive entries are not supported")
             name = entry.filename
             member = PurePosixPath(name)
             if member.is_absolute() or not name or "\\" in name:
@@ -283,7 +288,6 @@ async def job_events(job_id: str) -> StreamingResponse:
         while True:
             with job.condition:
                 if cursor >= len(job.events) and job.snapshot.state not in TERMINAL_STATES:
-                    job.condition.wait(timeout=10)
                 batch = job.events[cursor:]
                 cursor = len(job.events)
                 finished = job.snapshot.state in TERMINAL_STATES and cursor >= len(job.events)
@@ -293,7 +297,7 @@ async def job_events(job_id: str) -> StreamingResponse:
                 break
             if not batch:
                 yield ": keep-alive\n\n"
-            await asyncio.sleep(0)
+            await asyncio.sleep(1)
 
     return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
