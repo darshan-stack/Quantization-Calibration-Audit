@@ -162,6 +162,13 @@ def run_audit(
             }
 
     progress("evaluating", 65, "Evaluating FP32 and INT8 models on the same split")
+    profile_dir = output / "runtime-profiles"
+    fp32_profile_prefix = None
+    int8_profile_prefix = None
+    if config.enable_runtime_profiling:
+        profile_dir.mkdir(parents=True, exist_ok=True)
+        fp32_profile_prefix = profile_dir / "fp32"
+        int8_profile_prefix = profile_dir / "int8"
     fp32 = evaluate_classifier(
         source,
         manifest,
@@ -173,6 +180,7 @@ def run_audit(
         benchmark_runs=config.benchmark_runs,
         intra_op_num_threads=config.intra_op_num_threads,
         inter_op_num_threads=config.inter_op_num_threads,
+        profile_output_prefix=fp32_profile_prefix,
     )
     int8 = evaluate_classifier(
         quantized_path,
@@ -185,6 +193,7 @@ def run_audit(
         benchmark_runs=config.benchmark_runs,
         intra_op_num_threads=config.intra_op_num_threads,
         inter_op_num_threads=config.inter_op_num_threads,
+        profile_output_prefix=int8_profile_prefix,
     )
     comparison = compare_evaluations(fp32, int8)
 
@@ -347,6 +356,11 @@ def run_audit(
             "paired_prediction_analysis": comparison["paired_prediction_analysis"],
             "quantization_intelligence": quantization_intelligence,
             "activation_debug": activation_debug,
+            "runtime_profiling": {
+                "enabled": config.enable_runtime_profiling,
+                "fp32": fp32["runtime_profile"],
+                "int8": int8["runtime_profile"],
+            },
             "statistical_interpretation": (
                 "Wilson score intervals are marginal accuracy intervals; exact McNemar "
                 "uses paired correctness discordances. Neither alone establishes "
@@ -380,6 +394,7 @@ def run_audit(
             "comparison": comparison,
             "quantization_intelligence": quantization_intelligence,
             "activation_debug": activation_debug,
+            "runtime_profiling": report.diagnostics["runtime_profiling"],
         },
         output / "audit.html",
     )
