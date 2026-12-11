@@ -231,10 +231,13 @@ def analyze_quantization_graph(
         "quantized_weight_tensor_count": len(quantized_weight_tensors),
         "qdq_parameters": qdq_parameters,
         "interpretation": [
-            "Weight statistics describe stored source initializer values, not activation distributions.",
+            "Weight statistics describe stored source initializer values, "
+            "not activation distributions.",
             "Q/DQ scales and zero points are read from the quantized ONNX graph.",
-            "Graph adjacency does not prove that a provider executes an operator with an INT8 kernel.",
-            "Per-layer accuracy sensitivity requires controlled layer-wise perturbation or ablation experiments and is not inferred here.",
+            "Graph adjacency does not prove that a provider executes an operator "
+            "with an INT8 kernel.",
+            "Per-layer accuracy sensitivity requires controlled layer-wise "
+            "perturbation or ablation experiments and is not inferred here.",
         ],
     }
 
