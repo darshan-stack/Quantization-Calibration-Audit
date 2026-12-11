@@ -64,13 +64,29 @@ def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
     validate_quantization_opset(source, per_channel=config.per_channel)
 
     # Validate the evaluation split before creating any artifacts.
-    if not any(
-        sample.split == config.evaluation_split and sample.label is not None
-        for sample in manifest.samples
-    ):
+    evaluation_records = [
+        sample for sample in manifest.samples if sample.split == config.evaluation_split
+    ]
+    if not evaluation_records:
         raise ValueError(
-            f"No labelled samples found for evaluation split {config.evaluation_split!r}"
+            f"No samples found for evaluation split {config.evaluation_split!r}"
         )
+    if any(sample.label is None for sample in evaluation_records):
+        raise ValueError(
+            f"Every sample in evaluation split {config.evaluation_split!r} must have a label"
+        )
+    for sample in evaluation_records:
+        try:
+            label_index = int(str(sample.label))
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                f"Evaluation label for sample {sample.sample_id!r} must be an integer "
+                "class index matching the model output."
+            ) from exc
+        if label_index < 0:
+            raise ValueError(
+                f"Evaluation label for sample {sample.sample_id!r} cannot be negative"
+            )
 
     run_id = f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex[:8]}"
     output = (base / config.output_dir / run_id).resolve()
