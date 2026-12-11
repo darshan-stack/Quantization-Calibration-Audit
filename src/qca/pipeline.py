@@ -22,6 +22,7 @@ from qca.html_reporting import write_html_report
 from qca.onnx_intake import inspect_onnx_model
 from qca.provenance import build_provenance
 from qca.quantization import quantize_onnx_model, validate_quantization_opset
+from qca.quantization_analysis import analyze_quantization_graph
 from qca.reporting import write_json_report
 from qca.representativeness import audit_calibration_representativeness
 
@@ -219,6 +220,18 @@ def run_audit(
         calibration_sample_ids=reader.sample_ids,
         active_providers=fp32["providers_used"],
     )
+    quantization_intelligence: dict[str, Any]
+    try:
+        quantization_intelligence = analyze_quantization_graph(source, quantized_path)
+    except (ValueError, RuntimeError, OSError) as exc:
+        quantization_intelligence = {
+            "available": False,
+            "error": str(exc),
+            "interpretation": [
+                "Quantization graph diagnostics could not be completed; core audit results remain available."
+            ],
+        }
+
     report = ExperimentReport(
         run_id=run_id,
         status=status,
@@ -303,6 +316,7 @@ def run_audit(
         diagnostics={
             "provenance": provenance,
             "paired_prediction_analysis": comparison["paired_prediction_analysis"],
+            "quantization_intelligence": quantization_intelligence,
             "statistical_interpretation": (
                 "Wilson score intervals are marginal accuracy intervals; exact McNemar "
                 "uses paired correctness discordances. Neither alone establishes "
