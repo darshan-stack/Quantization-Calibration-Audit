@@ -38,3 +38,18 @@ which run artifacts belong together. They do not guarantee bitwise reproducibili
 runtime builds, hardware, execution providers, threading, and nondeterministic
 kernels can change numerical results. Host metadata is descriptive, not proof that
 the run occurred on a deployment target.
+
+
+## Hardware-aware benchmark controls
+
+The ONNX Runtime evaluator accepts explicit intra-op and inter-op thread counts.
+A value of `0` delegates thread selection to ONNX Runtime; positive values pin
+the respective thread-pool setting for controlled comparisons. Both FP32 and INT8
+runs receive the same settings, and the values are recorded in the report's
+provenance and per-model session metadata.
+
+Latency remains synchronous model-call wall-clock time with preprocessing and
+warmup excluded. It is not end-to-end pipeline latency, concurrent-serving
+capacity, power, thermal behavior, or a hard real-time guarantee. Compare runs
+only when provider, host, runtime, thread settings, batch/input shape and
+measurement protocol are suitably aligned.
