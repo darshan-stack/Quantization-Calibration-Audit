@@ -18,7 +18,7 @@ from qca.datasets import DatasetManifest, audit_manifest
 from qca.evaluation import compare_evaluations, evaluate_classifier
 from qca.html_reporting import write_html_report
 from qca.onnx_intake import inspect_onnx_model
-from qca.quantization import quantize_onnx_model
+from qca.quantization import quantize_onnx_model, validate_quantization_opset
 from qca.reporting import write_json_report
 
 
@@ -61,6 +61,7 @@ def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
     dataset_summary = audit_manifest(manifest, root)
     preprocessing = ImagePreprocessing.model_validate(config.preprocessing)
     model_manifest = inspect_onnx_model(source)
+    validate_quantization_opset(source, per_channel=config.per_channel)
 
     # Validate the evaluation split before creating any artifacts.
     if not any(
