@@ -31,10 +31,16 @@ export interface QcaModel {
   model_id: string;
   filename: string;
   sha256: string;
-  inputs: Array<{ name: string; shape: Array<number | string | null>; dtype: string }>;
-  outputs: Array<{ name: string; shape: Array<number | string | null>; dtype: string }>;
+  model_path: string;
+  model_sha256: string;
+  model_size_bytes: number;
+  ir_version: number;
+  opsets: Record<string, number>;
+  graph_name: string;
+  operator_counts: Record<string, number>;
+  inputs: Array<{ name: string; shape: Array<number | string | null>; element_type: string }>;
+  outputs: Array<{ name: string; shape: Array<number | string | null>; element_type: string }>;
   node_count: number;
-  opset: number;
 }
 
 export interface QcaRunSummary {
