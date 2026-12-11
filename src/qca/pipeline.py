@@ -8,6 +8,7 @@ import uuid
 from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from qca.calibration import (
     DeterministicCalibrationDataReader,
@@ -255,7 +256,8 @@ def run_audit(
             "available": False,
             "error": str(exc),
             "interpretation": [
-                "Quantization graph diagnostics could not be completed; core audit results remain available."
+                "Quantization graph diagnostics could not be completed; "
+                "core audit results remain available."
             ],
         }
 
