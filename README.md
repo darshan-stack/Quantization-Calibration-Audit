@@ -71,6 +71,7 @@ ONNX Runtime or claim to replace its quantization implementation.
 - Optional intermediate-activation divergence ranking by tensor/producer operator using ONNX Runtime quantization debugging APIs.
 - Versioned JSON and standalone HTML audit reports, config snapshots and SHA-256 provenance for models, datasets, preprocessing, configuration and selected calibration records.
 - Environment and benchmark provenance, including runtime/provider versions, host metadata, seeds and exact iteration settings.
+- Optional ONNX Runtime node-level execution traces for FP32 and INT8, including observed execution-provider and operator event counts; explicitly separate from device-utilization measurements.
 
 ## Installation
 
@@ -168,6 +169,10 @@ A React + TypeScript frontend and FastAPI execution service live in [`apps/web`]
 
 MIT.
 
+
+## Runtime execution profiling
+
+Set `enable_runtime_profiling: true` in the audit YAML to collect separate ONNX Runtime traces for the FP32 and INT8 sessions. Reports include observed provider/operator node-event counts and aggregated node-event durations. This is useful for identifying provider assignment and operator-level execution traces, but it is not a GPU-utilization, power, memory-bandwidth or end-to-end latency measurement. Profiling adds overhead and should be enabled for diagnostic runs, not mixed into unprofiled latency comparisons. See [runtime profiling](docs/runtime-profiling.md).
 
 ## Benchmark interpretation
 

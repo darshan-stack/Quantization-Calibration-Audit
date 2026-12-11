@@ -14,6 +14,7 @@ benchmark_runs: 30
 calibration_samples: 125
 # Set > 0 to compare intermediate FP32/INT8 activations on calibration samples.
 activation_debug_samples: 0
+enable_runtime_profiling: false
 seed: 42
 
 quant_format: QDQ

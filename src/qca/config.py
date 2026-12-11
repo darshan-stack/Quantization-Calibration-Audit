@@ -24,6 +24,10 @@ class AuditConfig(BaseModel):
         default=0, ge=0,
         description="Calibration samples for intermediate activation diagnostics; 0 disables it.",
     )
+    enable_runtime_profiling: bool = Field(
+        default=False,
+        description="Collect ONNX Runtime node/provider trace diagnostics for FP32 and INT8.",
+    )
     quant_format: str = "QDQ"
     activation_type: str = "QUInt8"
     weight_type: str = "QInt8"

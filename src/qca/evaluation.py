@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import time
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,58 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _summarize_runtime_profile(profile_path: str | Path) -> dict[str, Any]:
+    """Summarize ONNX Runtime trace node events without claiming device utilization."""
+    path = Path(profile_path).resolve(strict=True)
+    try:
+        events = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"Could not read ONNX Runtime profile {path}: {exc}") from exc
+    if not isinstance(events, list):
+        raise ValueError("ONNX Runtime profile must contain a JSON event list")
+
+    provider_nodes: dict[str, int] = {}
+    operator_nodes: dict[str, int] = {}
+    provider_duration_us: dict[str, float] = {}
+    node_event_count = 0
+    for event in events:
+        if not isinstance(event, dict) or event.get("cat") != "Node":
+            continue
+        if event.get("ph") != "X":
+            continue
+        args = event.get("args")
+        if not isinstance(args, dict):
+            continue
+        provider = args.get("provider")
+        op_name = args.get("op_name")
+        if not isinstance(provider, str) or not provider:
+            continue
+        node_event_count += 1
+        provider_nodes[provider] = provider_nodes.get(provider, 0) + 1
+        if isinstance(op_name, str) and op_name:
+            operator_nodes[op_name] = operator_nodes.get(op_name, 0) + 1
+        duration = event.get("dur")
+        if isinstance(duration, (int, float)) and duration >= 0:
+            provider_duration_us[provider] = (
+                provider_duration_us.get(provider, 0.0) + float(duration)
+            )
+
+    return {
+        "profile_path": str(path),
+        "node_event_count": node_event_count,
+        "provider_node_counts": dict(sorted(provider_nodes.items())),
+        "operator_node_counts": dict(sorted(operator_nodes.items())),
+        "provider_compute_time_ms": {
+            name: duration / 1000.0
+            for name, duration in sorted(provider_duration_us.items())
+        },
+        "interpretation": (
+            "Counts and durations are ONNX Runtime trace node events. They do not "
+            "measure GPU utilization, power, memory bandwidth, or end-to-end latency."
+        ),
+    }
+
+
 def evaluate_classifier(
     model_path: str | Path,
     manifest: DatasetManifest,
@@ -34,6 +87,7 @@ def evaluate_classifier(
     benchmark_runs: int = 30,
     intra_op_num_threads: int = 0,
     inter_op_num_threads: int = 0,
+    profile_output_prefix: str | Path | None = None,
 ) -> dict[str, Any]:
     """Evaluate top-1 classification and report per-invocation latency distribution.
 
@@ -63,6 +117,9 @@ def evaluate_classifier(
     session_options = ort.SessionOptions()
     session_options.intra_op_num_threads = intra_op_num_threads
     session_options.inter_op_num_threads = inter_op_num_threads
+    if profile_output_prefix is not None:
+        session_options.enable_profiling = True
+        session_options.profile_file_prefix = str(profile_output_prefix)
     session = ort.InferenceSession(str(model), sess_options=session_options, providers=[provider])
     providers_used = session.get_providers()
     if not providers_used or providers_used[0] != provider:
@@ -166,6 +223,9 @@ def evaluate_classifier(
         for name, values in sorted(slice_buckets.items())
     }
     summary = latency_summary(invocation_latencies_ms)
+    runtime_profile = None
+    if profile_output_prefix is not None:
+        runtime_profile = _summarize_runtime_profile(session.end_profiling())
     return {
         "model_sha256": _sha256(model),
         "model_size_bytes": model.stat().st_size,
@@ -193,6 +253,7 @@ def evaluate_classifier(
         "latency_observations": len(invocation_latencies_ms),
         "measurement_method": "All timed synchronous session.run invocations; preprocessing "
         "and warmup are excluded; percentiles are over individual invocation durations.",
+        "runtime_profile": runtime_profile,
         "measurement_note": (
             "Per-invocation model-call wall-clock latency on the selected ONNX Runtime "
             "provider; excludes preprocessing and is not a hard real-time, power, or "
