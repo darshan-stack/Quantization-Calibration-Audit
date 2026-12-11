@@ -216,8 +216,10 @@ def compare_evaluations(
             "fp32_incorrect_int8_correct": int8_only_correct,
             "discordant_pairs": fp32_only_correct + int8_only_correct,
             "exact_mcnemar_p_value": exact_mcnemar_pvalue(fp32_only_correct, int8_only_correct),
-            "method": (\n                "Two-sided exact McNemar test on paired correctness outcomes; descriptive, "
-                "not a deployment gate."\n            ),
+            "method": (
+                "Two-sided exact McNemar test on paired correctness outcomes; descriptive, "
+                "not a deployment gate."
+            ),
         },
         "mean_latency_change_percent": (
             (cand_latency - ref_latency) / ref_latency * 100.0 if ref_latency else None
