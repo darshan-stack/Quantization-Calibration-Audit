@@ -23,9 +23,10 @@ Open `http://localhost:5173`. Vite proxies `/api` requests to `http://127.0.0.1:
 
 ## Run an audit from the UI
 
-1. Choose an ONNX `.onnx` file and select **Inspect model**. The service runs ONNX checker/intake and returns graph-level metadata (hash, opsets, node count, operator counts, inputs and outputs).
+1. Choose an ONNX `.onnx` file and select **Inspect model**. The service runs ONNX checker/intake and returns graph-level metadata (hash, opsets, node count, operator counts, inputs and outputs). The Model Explorer then requests the actual ONNX computation graph, including input/initializer nodes, operator nodes, tensor connections and inferred intermediate tensor metadata.
 2. Choose a dataset manifest JSON and a ZIP archive containing the image files referenced by each manifest sample's relative `path`.
-3. Select **Start audit**. The initial web workflow uses the documented default QCA settings: 256 calibration samples, seed 0, QDQ, MinMax, per-channel, CPUExecutionProvider, validation split, 10 warmups and 100 timed runs.
+3. Adjust the editable audit settings: calibration sample count, QDQ/QOperator, MinMax/Entropy/Percentile, activation and weight signedness, evaluation split, warmup/benchmark iterations, accuracy-drop gate, per-channel and reduced-range options. Defaults are 256 calibration samples, seed 0, QDQ, MinMax, per-channel, CPUExecutionProvider, validation split, 10 warmups and 100 timed runs.
+4. Select **Start audit**. The UI sends the chosen settings to the API; backend `AuditConfig` validates the values before execution.
 4. Watch stage events in Session Output. On completion, use the JSON and HTML report links.
 
 Manifest sample paths are relative to the extracted ZIP root. A minimal manifest structure is:
@@ -46,6 +47,7 @@ Use distinct, non-overlapping calibration and validation/test records. Labels mu
 
 - `GET /api/health`
 - `POST /api/models/inspect` — multipart ONNX upload and inspection
+- `GET /api/models/{model_id}/graph` — ONNX operators, tensor edges and inferred tensor metadata (bounded to 500 operators / 3,000 edges)
 - `POST /api/jobs` — multipart model ID, manifest JSON, dataset ZIP and config JSON
 - `GET /api/jobs` and `GET /api/jobs/{id}` — in-memory job state
 - `GET /api/jobs/{id}/events` — Server-Sent Events

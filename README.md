@@ -58,7 +58,7 @@ ONNX Runtime or claim to replace its quantization implementation.
 
 ## Features
 
-- Read-only ONNX intake, checker validation, graph/operator metadata and model hash.
+- Read-only ONNX intake, checker validation, model hash, live operator graph, tensor connectivity and inferred intermediate tensor metadata.
 - Dataset manifest with safe relative paths, file hashes and split leakage checks.
 - Explicit preprocessing contract with deterministic fingerprints.
 - Calibration-only stable sample selection and rewindable ORT data reader.
@@ -149,7 +149,7 @@ or provide a baseline registry.
 
 ## Experimental web laboratory
 
-A React + TypeScript frontend and FastAPI execution service live in [`apps/web`](apps/web/README.md). Install the API with `python -m pip install -e ".[dev,onnx,api]"`, start it with `qca-api`, then run the UI with `cd apps/web && npm install && npm run dev`. The UI can inspect an uploaded ONNX model, submit an audit using a JSON manifest plus a ZIP of dataset files, stream job stages, and download the resulting JSON/HTML report. Graph topology and benchmark visualizations remain placeholders until their model-derived visualization work is complete.
+A React + TypeScript frontend and FastAPI execution service live in [`apps/web`](apps/web/README.md). Install the API with `python -m pip install -e ".[dev,onnx,api]"`, start it with `qca-api`, then run the UI with `cd apps/web && npm install && npm run dev`. The UI inspects uploaded ONNX models, renders a graph from actual ONNX operators and tensor producer/consumer links, lists inferred tensor shapes and dtypes, accepts editable quantization/benchmark settings, submits audits from a JSON manifest plus dataset ZIP, streams job stages, and downloads JSON/HTML reports. Benchmark visualizations consume saved report metrics; no synthetic scores are generated.
 
 ## Documentation
 
