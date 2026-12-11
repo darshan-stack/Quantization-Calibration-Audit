@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -54,8 +55,17 @@ def _metric(
     )
 
 
-def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
+def run_audit(
+    config: AuditConfig,
+    config_path: str | Path,
+    progress_callback: Callable[[str, int, str], None] | None = None,
+) -> Path:
     """Run intake, dataset audit, static PTQ, paired evaluation and quality gates."""
+    def progress(state: str, percent: int, message: str) -> None:
+        if progress_callback is not None:
+            progress_callback(state, percent, message)
+
+    progress("validating", 5, "Validating model, manifest and evaluation split")
     required = {
         "model_path": config.model_path,
         "dataset_manifest": config.dataset_manifest,
@@ -106,6 +116,7 @@ def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
     output.mkdir(parents=True, exist_ok=False)
     quantized_path = output / "model.int8.onnx"
 
+    progress("calibrating", 20, "Selecting deterministic calibration records")
     selected_calibration_records = select_calibration_samples(
         manifest, limit=config.calibration_samples, seed=config.seed
     )
@@ -120,8 +131,10 @@ def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
         seed=config.seed,
         validate_dataset=False,
     )
+    progress("quantizing", 40, "Running ONNX Runtime static post-training quantization")
     quantization = quantize_onnx_model(source, quantized_path, reader, config)
 
+    progress("evaluating", 65, "Evaluating FP32 and INT8 models on the same split")
     fp32 = evaluate_classifier(
         source,
         manifest,
@@ -143,6 +156,8 @@ def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
         provider=config.execution_provider,
         warmup_runs=config.warmup_runs,
         benchmark_runs=config.benchmark_runs,
+        intra_op_num_threads=config.intra_op_num_threads,
+        inter_op_num_threads=config.inter_op_num_threads,
     )
     comparison = compare_evaluations(fp32, int8)
 
@@ -309,6 +324,7 @@ def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
             ),
         ],
     )
+    progress("reporting", 90, "Writing JSON and HTML audit reports")
     report_path = write_json_report(report, output / "audit.json")
     write_html_report(
         report,

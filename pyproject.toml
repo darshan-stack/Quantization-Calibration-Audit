@@ -13,10 +13,12 @@ dependencies = ["pydantic>=2.7,<3", "PyYAML>=6.0", "numpy>=1.26"]
 
 [project.optional-dependencies]
 onnx = ["onnx>=1.16", "onnxruntime>=1.18", "Pillow>=10"]
+api = ["fastapi>=0.115", "uvicorn[standard]>=0.30", "python-multipart>=0.0.9"]
 dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.5", "mypy>=1.10"]
 
 [project.scripts]
 qca = "qca.cli:main"
+qca-api = "qca.api:serve"
 
 [tool.setuptools.packages.find]
 where = ["src"]

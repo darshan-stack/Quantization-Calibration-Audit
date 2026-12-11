@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { ArrowRight, Check, Circle, LockKeyhole, Play, Radio } from "lucide-react";
+import { ArrowRight, Check, Circle, LockKeyhole, Play } from "lucide-react";
 import { pipelineStages } from "../data/workspace";
 
 export function Pipeline({ activeStage, onSelect }: { activeStage: number; onSelect: (index: number) => void }) {
