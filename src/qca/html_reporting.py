@@ -116,7 +116,9 @@ small {{ color: #667085; }}
 </section>
 <section class="card">
 <h2>Slice-level accuracy</h2>
-<table><tr><th>Slice</th><th>Count</th><th>FP32</th><th>INT8</th><th>Drop (pp)</th></tr>
+<table>
+<tr><th>Slice</th><th>Samples</th><th>FP32 top-1 accuracy</th>
+<th>INT8 top-1 accuracy</th><th>Accuracy drop (pp)</th></tr>
 {slice_rows}
 </table>
 </section>
