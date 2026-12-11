@@ -19,7 +19,7 @@ from qca.datasets import DatasetManifest, audit_manifest
 from qca.evaluation import compare_evaluations, evaluate_classifier
 from qca.onnx_intake import inspect_onnx_model
 from qca.quantization import quantize_onnx_model
-from qca.reporting import write_html_report, write_json_report
+from qca.html_reporting import write_html_report\nfrom qca.reporting import write_json_report
 
 
 def load_dataset_manifest(path: str | Path) -> DatasetManifest:
