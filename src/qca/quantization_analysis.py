@@ -24,7 +24,7 @@ _QUANTIZED_OPS = {
 }
 
 
-def _load(path: str | Path) -> tuple[typing.Any, typing.Any]:
+def _load(path: str | pathlib.Path) -> tuple[typing.Any, typing.Any]:
     try:
         import onnx
     except ImportError as exc:  # pragma: no cover
@@ -87,7 +87,7 @@ def analyze_quantization_graph(
     quantized_model: str | pathlib.Path,
     *,
     max_weight_tensors: int = 200,
-) -> dict[str, Any]:
+) -> dict[str, typing.Any]:
     """Summarize source weights, quantized graph operators and Q/DQ parameters."""
     if max_weight_tensors < 1:
         raise ValueError("max_weight_tensors must be positive")
@@ -104,7 +104,7 @@ def analyze_quantization_graph(
         if node.input[1] in source_initializers:
             source_weight_names.add(node.input[1])
 
-    weight_distributions: list[dict[str, Any]] = []
+    weight_distributions: list[dict[str, typing.Any]] = []
     weight_distributions_truncated = False
     for name in sorted(source_weight_names):
         tensor = source_initializers[name]
@@ -122,13 +122,13 @@ def analyze_quantization_graph(
         })
 
     quantized_initializers = {item.name: item for item in quantized.graph.initializer}
-    consumer_by_tensor: dict[str, list[Any]] = collections.defaultdict(list)
+    consumer_by_tensor: dict[str, list[typing.Any]] = collections.defaultdict(list)
     for node in quantized.graph.node:
         for input_name in node.input:
             if input_name:
                 consumer_by_tensor[input_name].append(node)
 
-    qdq_parameters: list[dict[str, Any]] = []
+    qdq_parameters: list[dict[str, typing.Any]] = []
     quantized_weight_tensors: set[str] = set()
     for node in quantized.graph.node:
         if node.op_type != "DequantizeLinear" or len(node.input) < 2:
@@ -184,8 +184,8 @@ def analyze_quantization_graph(
         if node.op_type in {"DequantizeLinear", "QuantizeLinear"}
         for output in node.output
     }
-    quantized_compute_counts: Counter[str] = collections.Counter()
-    unquantized_compute_counts: Counter[str] = collections.Counter()
+    quantized_compute_counts: collections.Counter[str] = collections.Counter()
+    unquantized_compute_counts: collections.Counter[str] = collections.Counter()
     for node in quantized.graph.node:
         if node.op_type in {"QuantizeLinear", "DequantizeLinear"}:
             continue
@@ -240,7 +240,7 @@ def analyze_quantization_graph(
     }
 
 
-def _sha256(path: str | Path) -> str:
+def _sha256(path: str | pathlib.Path) -> str:
     import hashlib
 
     digest = hashlib.sha256()
