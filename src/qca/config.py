@@ -20,7 +20,19 @@ class AuditConfig(BaseModel):
     quant_format: str = "QDQ"
     activation_type: str = "QUInt8"
     weight_type: str = "QInt8"
-    calibration_method: str = "MinMax"\n    model_path: str | None = None\n    dataset_manifest: str | None = None\n    dataset_root: str | None = None\n    preprocessing: dict[str, Any] = Field(default_factory=dict)\n    seed: int = 0\n    per_channel: bool = True\n    reduce_range: bool = False\n    execution_provider: str = "CPUExecutionProvider"\n    evaluation_split: str = "validation"\n    max_p95_latency_ms: float | None = Field(default=None, gt=0)\n
+    calibration_method: str = "MinMax"
+    model_path: str | None = None
+    dataset_manifest: str | None = None
+    dataset_root: str | None = None
+    preprocessing: dict[str, Any] = Field(default_factory=dict)
+    seed: int = 0
+    per_channel: bool = True
+    reduce_range: bool = False
+    execution_provider: str = "CPUExecutionProvider"
+    evaluation_split: str = "validation"
+    max_p95_latency_ms: float | None = Field(default=None, gt=0)
+    debug_quantization: bool = True
+    debug_sample_limit: int = Field(default=8, ge=1)
 
     @model_validator(mode="after")
     def validate_choices(self) -> AuditConfig:
@@ -28,6 +40,14 @@ class AuditConfig(BaseModel):
             raise ValueError("quant_format must be QDQ or QOperator")
         if self.calibration_method not in {"MinMax", "Entropy", "Percentile"}:
             raise ValueError("Unsupported calibration_method")
+        if self.activation_type not in {"QUInt8", "QInt8"}:
+            raise ValueError("activation_type must be QUInt8 or QInt8")
+        if self.weight_type not in {"QUInt8", "QInt8"}:
+            raise ValueError("weight_type must be QUInt8 or QInt8")
+        if self.evaluation_split not in {"validation", "test"}:
+            raise ValueError("evaluation_split must be validation or test")
+        if self.seed < 0:
+            raise ValueError("seed cannot be negative")
         return self
 
 
