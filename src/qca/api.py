@@ -290,11 +290,11 @@ async def job_events(job_id: str) -> StreamingResponse:
                 cursor = len(job.events)
                 finished = job.snapshot.state in TERMINAL_STATES and cursor >= len(job.events)
             for event in batch:
-                yield f"event: qca-job\\ndata: {json.dumps(event, separators=(',', ':'))}\\n\\n"
+                yield f"event: qca-job\ndata: {json.dumps(event, separators=(',', ':'))}\n\n"
             if finished:
                 break
             if not batch:
-                yield ": keep-alive\\n\\n"
+                yield ": keep-alive\n\n"
             await asyncio.sleep(0)
 
     return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
@@ -328,3 +328,10 @@ def download_html_report(run_id: str) -> FileResponse:
     if directory is None or not (directory / "audit.html").is_file():
         raise HTTPException(status_code=404, detail="HTML report not found")
     return FileResponse(directory / "audit.html", filename=f"qca-{run_id}-audit.html", media_type="text/html")
+
+
+def serve() -> None:
+    """Run the local QCA API with Uvicorn."""
+    import uvicorn
+
+    uvicorn.run("qca.api:app", host=os.environ.get("QCA_API_HOST", "127.0.0.1"), port=int(os.environ.get("QCA_API_PORT", "8000")), reload=False)
