@@ -137,6 +137,9 @@ def test_real_onnx_ptq_pipeline_writes_reproducible_artifacts(tmp_path):
 
     assert report["status"] in {"passed", "failed"}
     assert report["datasets"]["calibration"]["sample_count"] == 2
+    assert report["datasets"]["representativeness"]["calibration_sample_count"] == 2
+    assert report["datasets"]["representativeness"]["evaluation_sample_count"] == 4
+    assert report["datasets"]["representativeness"]["slice_distributions"]["lighting"]["available"]
     assert report["datasets"]["evaluation_split"] == "validation"
     assert report["metrics"]["fp32_top1_accuracy"]["samples"] == 4
     assert report["metrics"]["int8_top1_accuracy"]["samples"] == 4
