@@ -32,7 +32,7 @@ function App() {
   const [sidebarOpen,setSidebarOpen]=useState(true),[apiOnline,setApiOnline]=useState(false),[apiError,setApiError]=useState<string|null>(null);
   const [runs,setRuns]=useState<QcaRun[]>([]),[selectedRun,setSelectedRun]=useState<QcaRun|null>(null),[job,setJob]=useState<QcaJobEvent|null>(null);
   const [selectedFile,setSelectedFile]=useState<File|null>(null),[manifestFile,setManifestFile]=useState<File|null>(null),[archive,setArchive]=useState<File|null>(null);
-  const [model,setModel]=useState<QcaModel|null>(null),[manifestStats,setManifestStats]=useState<{total:number;calibration:number;validation:number;test:number;labelled:number}|null>(null);
+  const [model,setModel]=useState<QcaModel|null>(null),[graph,setGraph]=useState<QcaGraph|null>(null),[graphLoading,setGraphLoading]=useState(false),[manifestStats,setManifestStats]=useState<{total:number;calibration:number;validation:number;test:number;labelled:number}|null>(null);
   const [manifestRows,setManifestRows]=useState<Array<{sample_id:string;path:string;split:string;label?:string|null}>>([]),[manifestError,setManifestError]=useState<string|null>(null),[busy,setBusy]=useState(false);
   const api=useMemo(()=>new QcaApiClient(),[]);
   function navigate(next:Page){setPage(next);history.pushState({}, "", "/"+(next==="Model explorer"?"models":next.toLowerCase()));setApiError(null);}
