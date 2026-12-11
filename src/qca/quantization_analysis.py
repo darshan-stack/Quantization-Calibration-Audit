@@ -99,7 +99,6 @@ def analyze_quantization_graph(
     numpy_helper = onnx.numpy_helper
 
     source_initializers = {item.name: item for item in source.graph.initializer}
-    source_arrays: dict[str, np.ndarray] = {}
     source_weight_names: set[str] = set()
     for node in source.graph.node:
         if node.op_type not in _WEIGHT_OPS or len(node.input) < 2:
@@ -113,7 +112,6 @@ def analyze_quantization_graph(
         array = _array(tensor, numpy_helper)
         if array is None or array.dtype.kind not in "fiu":
             continue
-        source_arrays[name] = array
         if array.dtype.kind == "f":
             weight_distributions.append({
                 "tensor": name,
