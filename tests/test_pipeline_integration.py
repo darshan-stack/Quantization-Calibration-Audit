@@ -171,6 +171,11 @@ def test_real_onnx_ptq_pipeline_writes_reproducible_artifacts(tmp_path):
     assert report["diagnostics"]["quantization_intelligence"]["schema_version"] == "1.0"
     assert report["diagnostics"]["quantization_intelligence"]["source_weight_tensor_count"] >= 1
     assert report["diagnostics"]["activation_debug"]["status"] == "disabled"
+    runtime_profile = report["diagnostics"]["runtime_profiling"]
+    assert runtime_profile["enabled"] is True
+    assert runtime_profile["fp32"]["node_event_count"] > 0
+    assert runtime_profile["int8"]["node_event_count"] > 0
+    assert runtime_profile["fp32"]["provider_node_counts"]["CPUExecutionProvider"] > 0
     provenance = report["diagnostics"]["provenance"]
     fingerprints = provenance["fingerprints"]
     assert len(fingerprints["config_snapshot_sha256"]) == 64
