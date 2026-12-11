@@ -70,3 +70,31 @@ def test_manifest_rejects_path_escape(tmp_path):
     with pytest.raises(ValueError):
         audit_manifest(manifest, tmp_path)
     outside.unlink()
+
+
+def test_manifest_reports_identical_content_within_same_split(tmp_path):
+    (tmp_path / "a.bin").write_bytes(b"same")
+    (tmp_path / "b.bin").write_bytes(b"same")
+    manifest = DatasetManifest(
+        dataset_name="same-split-duplicates",
+        samples=[
+            {"sample_id": "a", "path": "a.bin", "split": "calibration"},
+            {"sample_id": "b", "path": "b.bin", "split": "calibration"},
+        ],
+    )
+    result = audit_manifest(manifest, tmp_path)
+    assert result["duplicate_content_sample_count"] == 2
+    assert len(result["duplicate_content_groups"]) == 1
+
+
+def test_manifest_rejects_reused_path(tmp_path):
+    (tmp_path / "a.bin").write_bytes(b"same")
+    manifest = DatasetManifest(
+        dataset_name="reused-path",
+        samples=[
+            {"sample_id": "a", "path": "a.bin", "split": "calibration"},
+            {"sample_id": "b", "path": "a.bin", "split": "validation"},
+        ],
+    )
+    with pytest.raises(ValueError, match="Duplicate sample path"):
+        audit_manifest(manifest, tmp_path)
