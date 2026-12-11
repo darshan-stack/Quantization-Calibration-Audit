@@ -5,10 +5,16 @@ import pytest
 from qca.evaluation import compare_evaluations
 
 
-def _result(*, split="validation", accuracy=0.9, latency=10.0, size=1000):
+def _result(
+    *, split: str = "validation", accuracy: float = 0.9,
+    latency: float = 10.0, size: int = 1000,
+    sample_ids: list[str] | None = None,
+) -> dict:
+    ids = sample_ids or [f"id-{index:03d}" for index in range(20)]
     return {
         "split": split,
-        "sample_count": 20,
+        "sample_count": len(ids),
+        "sample_ids": ids,
         "top1_accuracy": accuracy,
         "latency_ms": {"mean_ms": latency},
         "model_size_bytes": size,
@@ -32,7 +38,13 @@ def test_compare_rejects_different_splits():
 
 
 def test_compare_rejects_different_sample_counts():
-    candidate = _result()
-    candidate["sample_count"] = 19
-    with pytest.raises(ValueError, match="sample counts differ"):
+    candidate = _result(sample_ids=["different"])
+    with pytest.raises(ValueError, match="sample IDs/order differ"):
         compare_evaluations(_result(), candidate)
+
+
+def test_compare_rejects_same_count_but_different_sample_order():
+    reference = _result(sample_ids=["a", "b", "c"])
+    candidate = _result(sample_ids=["b", "a", "c"])
+    with pytest.raises(ValueError, match="sample IDs/order differ"):
+        compare_evaluations(reference, candidate)
