@@ -133,11 +133,13 @@ not produce a passed report. Do not treat a failed gate as a deployment approval
 
 ## Measurement caveats
 
-Latency is synchronous per-image wall-clock model-call time on the selected
-ONNX Runtime provider. It is not power, memory bandwidth, sensor-to-actuator time,
-a hard real-time guarantee or a proxy for an unmeasured target device. INT8 is
-not guaranteed to be faster: provider/operator support and quantize/dequantize
-overhead matter. Always benchmark on the deployment target.
+Latency percentiles are calculated over every timed synchronous ONNX Runtime
+session invocation; preprocessing and warmup are excluded. Throughput is the
+reciprocal of mean single-stream model-call latency, not concurrent-serving
+capacity. These measurements do not represent power, memory bandwidth,
+sensor-to-actuator time, hard real-time guarantees or an unmeasured target device.
+INT8 is not guaranteed to be faster: provider/operator support and
+quantize/dequantize overhead matter. Always benchmark on the deployment target.
 
 Use validation for iterative policy decisions and reserve test for final confirmation.
 The current initial task evaluator is not a detection/segmentation evaluator. It
