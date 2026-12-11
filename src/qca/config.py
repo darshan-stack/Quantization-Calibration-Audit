@@ -31,8 +31,6 @@ class AuditConfig(BaseModel):
     execution_provider: str = "CPUExecutionProvider"
     evaluation_split: str = "validation"
     max_p95_latency_ms: float | None = Field(default=None, gt=0)
-    debug_quantization: bool = True
-    debug_sample_limit: int = Field(default=8, ge=1)
 
     @model_validator(mode="after")
     def validate_choices(self) -> AuditConfig:
