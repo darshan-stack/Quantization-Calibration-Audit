@@ -28,7 +28,7 @@ class ImagePreprocessing(BaseModel):
     width: int = Field(gt=0)
     layout: str = "NCHW"
     color_order: str = "RGB"
-    scale: float = Field(default=1.0 / 255.0, allow_inf_nan=False)
+    scale: float = Field(default=1.0 / 255.0, gt=0, allow_inf_nan=False)
     mean: tuple[float, float, float] = (0.0, 0.0, 0.0)
     std: tuple[float, float, float] = (1.0, 1.0, 1.0)
     interpolation: str = "bilinear"
