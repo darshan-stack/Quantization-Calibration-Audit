@@ -1,8 +1,8 @@
 # Copy and edit paths/input_name to match the exact ONNX export.
 project_name: ResNet50 real-world CV validation
-model_path: ../models/resnet50.fp32.onnx
-dataset_manifest: ../../../../data/cv-dataset/qca/manifest.json
-dataset_root: ../../../../data/cv-dataset
+model_path: /data/models/resnet50.fp32.onnx
+dataset_manifest: /data/cv-dataset/qca/manifest.json
+dataset_root: /data/cv-dataset
 
 output_dir: ../../../runs/real-world-cv/resnet50
 max_accuracy_drop_pp: 1.0
