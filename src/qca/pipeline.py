@@ -11,7 +11,11 @@ from pathlib import Path
 import numpy as np
 import onnxruntime as ort
 
-from qca.calibration import DeterministicCalibrationDataReader, ImagePreprocessing
+from qca.calibration import (
+    DeterministicCalibrationDataReader,
+    ImagePreprocessing,
+    select_calibration_samples,
+)
 from qca.config import AuditConfig
 from qca.contracts import ExperimentReport, MetricValue, QualityGate, SliceResult
 from qca.datasets import DatasetManifest, audit_manifest
@@ -20,6 +24,7 @@ from qca.html_reporting import write_html_report
 from qca.onnx_intake import inspect_onnx_model
 from qca.quantization import quantize_onnx_model, validate_quantization_opset
 from qca.reporting import write_json_report
+from qca.representativeness import audit_calibration_representativeness
 
 
 def load_dataset_manifest(path: str | Path) -> DatasetManifest:
@@ -104,6 +109,12 @@ def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
     output.mkdir(parents=True, exist_ok=False)
     quantized_path = output / "model.int8.onnx"
 
+    selected_calibration_records = select_calibration_samples(
+        manifest, limit=config.calibration_samples, seed=config.seed
+    )
+    representativeness = audit_calibration_representativeness(
+        selected_calibration_records, evaluation_records
+    )
     reader = DeterministicCalibrationDataReader(
         manifest,
         root,
@@ -223,6 +234,7 @@ def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
             "manifest_sha256": _sha256(manifest_path),
             "evaluation_split": config.evaluation_split,
             "calibration": reader.summary(),
+            "representativeness": representativeness,
         },
         metrics={
             "fp32_top1_accuracy": _metric(
@@ -279,6 +291,7 @@ def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
         },
         warnings=[
             "Initial evaluator: single-input image classification with integer class-index labels.",
+            *representativeness["warnings"],
             (
                 "Accuracy confidence intervals use the 95% Wilson score method; interpret "
                 "cautiously for small or non-representative evaluation sets."

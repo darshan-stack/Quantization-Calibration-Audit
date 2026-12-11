@@ -92,3 +92,19 @@ is therefore a single-stream estimate, not a concurrent-serving capacity measure
 It is not a hard real-time deadline, sensor-to-actuator latency, power measurement, or
 target-hardware guarantee. Record the exact provider and hardware context when comparing
 results. Use dedicated target hardware for deployment decisions.
+
+
+### Calibration representativeness diagnostics
+
+Before quantization, QCA compares the deterministically selected calibration records
+with the configured evaluation split. When labels exist on every record in both
+sets, the report includes class coverage, category counts and Jensen-Shannon
+divergence. For each shared slice metadata key, it reports category coverage and
+divergence independently. Missing evaluation categories and unavailable metadata
+comparisons are surfaced as warnings.
+
+These checks use manifest metadata only. They cannot determine whether image pixels,
+camera characteristics, weather, motion blur, sensor noise or future deployment
+conditions are representative. Jensen-Shannon divergence is descriptive and is not
+currently a pass/fail gate. Calibration labels remain optional; when they are absent,
+class-distribution comparison is explicitly marked unavailable rather than inferred.
