@@ -143,7 +143,7 @@ def _safe_extract_zip(archive_path: Path, destination: Path) -> None:
 
 def _run_job(job: JobRecord, config_data: dict[str, Any]) -> None:
     try:
-        job.emit("validating", 5, "Validating audit configuration and uploaded dataset")
+        job.emit("validating", 2, "Preparing isolated audit workspace")
         config_path = job.directory / "audit.yaml"
         model_path = job.directory / "model.onnx"
         manifest_path = job.directory / "manifest.json"
@@ -160,9 +160,7 @@ def _run_job(job: JobRecord, config_data: dict[str, Any]) -> None:
 
         # The audit pipeline is synchronous. Its existing public API is run in a
         # bounded worker pool; the API does not duplicate or fork the QCA engine.
-        job.emit("calibrating", 15, "Preparing deterministic calibration selection")
-        report_path = run_audit(config, config_path)
-        job.emit("reporting", 95, "Audit report generated")
+        report_path = run_audit(config, config_path, progress_callback=job.emit)
         report = json.loads(report_path.read_text(encoding="utf-8"))
         run_id = str(report.get("run_id", report_path.parent.name))
         job.emit(
