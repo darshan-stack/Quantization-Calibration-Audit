@@ -139,7 +139,7 @@ def _safe_extract_zip(archive_path: Path, destination: Path) -> None:
                 or "\\" in name
                 or any(p in {"", ".", ".."} for p in member.parts)
             ):
-                raise ValueError(f"Unsafe archive path: {name!r}")
+                raise ValueError(f"Unsafe dataset archive path: {name!r}")
             if (entry.external_attr >> 16) & 0o170000 == 0o120000:
                 raise ValueError("Symbolic links are not allowed")
             target = (destination / Path(*member.parts)).resolve()
