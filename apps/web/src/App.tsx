@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { motion } from "motion/react";
 import {
   Activity, ArrowDownToLine, ArrowRight, Atom, Bell, Box, Braces, ChevronDown,
   Cpu, Database, FileCode2, Gauge, Layers, LayoutDashboard, Menu, MoreHorizontal, Plus, Settings2,
-  ShieldCheck, SlidersHorizontal, Sparkles, TerminalSquare, UploadCloud, Workflow,
+  ShieldCheck, SlidersHorizontal, Sparkles, UploadCloud, Workflow,
   Zap
 } from "lucide-react";
 import { GraphCanvas } from "./components/GraphCanvas";
