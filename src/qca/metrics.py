@@ -16,7 +16,7 @@ def validate_finite(values: Sequence[float], name: str) -> list[float]:
 
 
 def latency_summary(latencies_ms: Sequence[float]) -> dict[str, float]:
-    """Return reproducible nearest-rank latency percentiles in milliseconds."""
+    """Return latency percentiles, mean and population dispersion in milliseconds."""
     values = sorted(validate_finite(latencies_ms, "latencies_ms"))
     if any(value < 0 for value in values):
         raise ValueError("latencies_ms cannot contain negative values")
@@ -25,9 +25,12 @@ def latency_summary(latencies_ms: Sequence[float]) -> dict[str, float]:
         index = max(0, math.ceil(percentile * len(values)) - 1)
         return values[index]
 
+    mean = sum(values) / len(values)
+    standard_deviation = math.sqrt(sum((value - mean) ** 2 for value in values) / len(values))
     return {
         "count": float(len(values)),
-        "mean_ms": sum(values) / len(values),
+        "mean_ms": mean,
+        "stddev_ms": standard_deviation,
         "p50_ms": nearest_rank(0.50),
         "p95_ms": nearest_rank(0.95),
         "p99_ms": nearest_rank(0.99),

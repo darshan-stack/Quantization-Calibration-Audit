@@ -48,3 +48,25 @@
 .validation-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:11px 13px;margin-top:12px;border:1px solid #3b6544;background:#18221a;border-radius:4px}
 .validation-banner b{font:700 8px var(--mono);letter-spacing:.7px;color:#b6f36b}
 .validation-banner span{font:8px var(--mono);color:#bfc5b9}
+
+.benchmark-pair-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.benchmark-pair{padding:13px 0;border-bottom:1px solid #2b2c32}
+.benchmark-pair:last-child{border-bottom:0}
+.benchmark-pair-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.benchmark-pair-heading b{font:700 8px var(--mono);letter-spacing:.7px;color:#d9d8d1}
+.benchmark-pair-heading small{font:7px var(--mono);color:#777982}
+.benchmark-pair-row{display:grid;grid-template-columns:40px minmax(50px,1fr) 100px;align-items:center;gap:10px;margin:9px 0}
+.benchmark-pair-row>span{font:8px var(--mono);color:#96979d}
+.benchmark-pair-row>b{text-align:right;font:10px var(--mono);color:#e3e2dc;font-weight:500}
+.benchmark-pair-row>b small{font-size:7px;color:#85868d;font-weight:400}
+.benchmark-track{height:8px;background:#2a2b31;border-radius:5px;overflow:hidden}
+.benchmark-track i{display:block;height:100%;border-radius:5px}
+.benchmark-track i.fp32{background:#3978ff}
+.benchmark-track i.int8{background:#b6f36b}
+.benchmark-context{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:14px}
+.benchmark-context span{display:flex;flex-direction:column;gap:6px;padding:9px;border:1px solid #303138;border-radius:4px;font:7px var(--mono);color:#85868d;min-width:0}
+.benchmark-context b{font-size:8px;color:#d7d6d0;font-weight:500;overflow-wrap:anywhere}
+.benchmark-selected{background:#1e2420}
+.table-link{border:0;padding:0;background:none;color:#b6f36b;font:8px var(--mono);text-align:left}
+@media(max-width:850px){.benchmark-pair-grid{grid-template-columns:1fr}.benchmark-context{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.benchmark-pair-row{grid-template-columns:34px minmax(35px,1fr) 84px;gap:6px}.benchmark-pair-heading{align-items:flex-start;flex-direction:column}.benchmark-context{grid-template-columns:1fr 1fr}}
