@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
 import {
   Background,
   BackgroundVariant,
@@ -8,9 +8,10 @@ import {
   useEdgesState,
   useNodesState,
   type NodeProps,
+  type NodeTypes,
 } from "@xyflow/react";
-import { ArrowDownRight, Box, CircleDot, Cpu, Layers3 } from "lucide-react";
-import type { GraphNodeData } from "../data/workspace";
+import { Box, CircleDot, Cpu, Layers3 } from "lucide-react";
+import { initialGraphEdges, initialGraphNodes, type GraphNodeData } from "../data/workspace";
 
 function OperatorNode({ data, selected }: NodeProps & { data: GraphNodeData }) {
   const Icon = data.op === "INPUT" || data.op === "OUTPUT" ? Box : Cpu;
@@ -28,42 +29,37 @@ function OperatorNode({ data, selected }: NodeProps & { data: GraphNodeData }) {
   );
 }
 
-const nodeTypes = { operator: OperatorNode, tensor: OperatorNode };
+const nodeTypes: NodeTypes = { operator: OperatorNode, tensor: OperatorNode };
 
 export function GraphCanvas() {
-  const [nodes, setNodes, onNodesChange] = useNodesState([
-    // imported lazily through module data to preserve graph typing
-  ]);
-  const [edges, setEdges, onEdgesChange] = useEdgesState([]);
-  const onInit = useCallback(() => {}, []);
+  const [nodes, , onNodesChange] = useNodesState(initialGraphNodes);
+  const [edges, , onEdgesChange] = useEdgesState(initialGraphEdges);
   const nodeTypesMemo = useMemo(() => nodeTypes, []);
-  void setNodes;
-  void setEdges;
 
   return (
     <div className="graph-wrap">
       <div className="graph-toolbar">
         <div className="graph-legend"><span><i className="dot blue" />INT8 operator</span><span><i className="dot lime" />Activation</span><span><i className="dot paper" />Tensor I/O</span></div>
-        <div className="graph-toolbar-right"><span><Layers3 size={13} /> 5 nodes · 5 edges</span><button className="icon-button" aria-label="Graph layout"><ArrowDownRight size={14} /></button></div>
+        <div className="graph-toolbar-right"><span><Layers3 size={13} /> {nodes.length} nodes · {edges.length} edges</span></div>
       </div>
-      <GraphViewport nodeTypes={nodeTypesMemo} onInit={onInit} />
-    </div>
-  );
-}
-
-import { initialGraphEdges, initialGraphNodes } from "../data/workspace";
-import type { NodeTypes } from "@xyflow/react";
-
-function GraphViewport({ nodeTypes, onInit }: { nodeTypes: NodeTypes; onInit: () => void }) {
-  const [nodes, , onNodesChange] = useNodesState(initialGraphNodes);
-  const [edges, , onEdgesChange] = useEdgesState(initialGraphEdges);
-  return (
-    <div className="graph-viewport">
-      <ReactFlow nodes={nodes} edges={edges} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} nodeTypes={nodeTypes} fitView fitViewOptions={{ padding: 0.14 }} minZoom={0.25} maxZoom={1.5} onInit={onInit} proOptions={{ hideAttribution: true }}>
-        <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="#303238" />
-        <MiniMap pannable zoomable nodeColor={(node) => node.data.accent === "blue" ? "#3978ff" : node.data.accent === "lime" ? "#b6f36b" : "#a5a49e"} maskColor="rgba(16,17,20,.76)" />
-        <Controls showInteractive={false} />
-      </ReactFlow>
+      <div className="graph-viewport">
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          onNodesChange={onNodesChange}
+          onEdgesChange={onEdgesChange}
+          nodeTypes={nodeTypesMemo}
+          fitView
+          fitViewOptions={{ padding: 0.14 }}
+          minZoom={0.25}
+          maxZoom={1.5}
+          proOptions={{ hideAttribution: true }}
+        >
+          <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="#303238" />
+          <MiniMap pannable zoomable nodeColor={(node) => node.data.accent === "blue" ? "#3978ff" : node.data.accent === "lime" ? "#b6f36b" : "#a5a49e"} maskColor="rgba(16,17,20,.76)" />
+          <Controls showInteractive={false} />
+        </ReactFlow>
+      </div>
     </div>
   );
 }
