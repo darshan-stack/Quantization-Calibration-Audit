@@ -147,6 +147,10 @@ The current initial task evaluator is not a detection/segmentation evaluator. It
 does not profile power or accelerator memory, calculate slice confidence intervals,
 or provide a baseline registry.
 
+## Experimental web laboratory
+
+A React + TypeScript frontend lives in [`apps/web`](apps/web/README.md). Run it with `cd apps/web && npm install && npm run dev`. The graph and visual metrics are marked as sample placeholders until a real model is inspected and the FastAPI job/event API is connected.
+
 ## Documentation
 
 - [Architecture](docs/architecture.md)
