@@ -32,3 +32,12 @@
 .bar-comparison{display:grid;gap:13px;margin:16px 0}.bar-comparison>div{display:grid;grid-template-columns:135px minmax(60px,1fr) 65px;gap:10px;align-items:center;font:8px var(--mono);color:#a9a9a4}.bar-comparison>div>div{height:7px;background:#2b2c32;border-radius:5px;overflow:hidden}.bar-comparison i{display:block;height:100%;background:var(--electric);border-radius:5px}.bar-comparison b{text-align:right;color:#dddcd6;font-weight:400}
 @media(max-width:850px){.section-grid{grid-template-columns:1fr}.compact-grid{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:600px){.field-grid,.port-grid{grid-template-columns:1fr}.compact-grid{grid-template-columns:repeat(2,1fr)}.bar-comparison>div{grid-template-columns:95px minmax(40px,1fr) 48px}.run-row b{font-size:7px}}
+
+
+/* Live ONNX graph canvas */
+.real-graph-wrap{height:520px}.real-graph-wrap .graph-viewport{height:486px}
+.graph-node{width:210px;min-height:90px}.graph-node.operator{border-color:#355b9c}
+.graph-node.input,.graph-node.initializer{border-color:#637b3e}
+.graph-node .node-title{overflow-wrap:anywhere}.graph-node .node-detail{overflow-wrap:anywhere;line-height:1.5}
+.graph-warning{padding:8px 2px}.tensor-heading{margin-top:18px;padding-top:14px;border-top:1px solid #303138}
+@media(max-width:650px){.real-graph-wrap{height:420px}.real-graph-wrap .graph-viewport{height:386px}}
