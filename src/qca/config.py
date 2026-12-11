@@ -23,7 +23,7 @@ class AuditConfig(BaseModel):
     calibration_method: str = "MinMax"
 
     @model_validator(mode="after")
-    def validate_choices(self) -> "AuditConfig":
+    def validate_choices(self) -> AuditConfig:
         if self.quant_format not in {"QDQ", "QOperator"}:
             raise ValueError("quant_format must be QDQ or QOperator")
         if self.calibration_method not in {"MinMax", "Entropy", "Percentile"}:
