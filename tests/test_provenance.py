@@ -14,6 +14,4 @@ def test_json_fingerprint_changes_when_value_changes():
 
 
 def test_json_fingerprint_preserves_list_order():
-    assert sha256_json({"sample_ids": ["a", "b"]}) != sha256_json(
-        {"sample_ids": ["b", "a"]}
-    )
+    assert sha256_json({"sample_ids": ["a", "b"]}) != sha256_json({"sample_ids": ["b", "a"]})

@@ -28,9 +28,7 @@ def _write_classifier(path):
     )
     bias = np.zeros((2,), dtype=np.float32)
     nodes = [
-        helper.make_node(
-            "Conv", ["images", "weights", "bias"], ["features"], kernel_shape=[1, 1]
-        ),
+        helper.make_node("Conv", ["images", "weights", "bias"], ["features"], kernel_shape=[1, 1]),
         helper.make_node("Relu", ["features"], ["positive"]),
         helper.make_node("GlobalAveragePool", ["positive"], ["pooled"]),
         helper.make_node("Flatten", ["pooled"], ["scores"], axis=1),
@@ -177,9 +175,7 @@ def test_real_onnx_ptq_pipeline_writes_reproducible_artifacts(tmp_path):
     assert provenance["settings"]["intra_op_num_threads"] == 0
     assert provenance["settings"]["inter_op_num_threads"] == 0
     assert report["environment"]["execution_provider_requested"] == "CPUExecutionProvider"
-    assert provenance["environment"]["execution_providers_active"] == [
-        "CPUExecutionProvider"
-    ]
+    assert provenance["environment"]["execution_providers_active"] == ["CPUExecutionProvider"]
     assert "bitwise reproduction is not guaranteed" in provenance["reproducibility_note"]
 
 

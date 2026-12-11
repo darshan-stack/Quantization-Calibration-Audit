@@ -1,4 +1,5 @@
 """Typed domain contracts used by runners and reports."""
+
 from __future__ import annotations
 
 from datetime import datetime, timezone

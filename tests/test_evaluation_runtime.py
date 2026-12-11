@@ -45,9 +45,7 @@ def test_latency_percentiles_use_every_timed_invocation(tmp_path, monkeypatch):
         "onnxruntime",
         SimpleNamespace(
             InferenceSession=_Session,
-            SessionOptions=lambda: SimpleNamespace(
-                intra_op_num_threads=0, inter_op_num_threads=0
-            ),
+            SessionOptions=lambda: SimpleNamespace(intra_op_num_threads=0, inter_op_num_threads=0),
         ),
     )
     monkeypatch.setattr(
@@ -59,12 +57,18 @@ def test_latency_percentiles_use_every_timed_invocation(tmp_path, monkeypatch):
     # Six measured invocations: 1, 2, 3, 4, 5 and 100 ms.
     timestamps = iter(
         [
-            0.000, 0.001,
-            0.001, 0.003,
-            0.003, 0.006,
-            0.006, 0.010,
-            0.010, 0.015,
-            0.015, 0.115,
+            0.000,
+            0.001,
+            0.001,
+            0.003,
+            0.003,
+            0.006,
+            0.006,
+            0.010,
+            0.010,
+            0.015,
+            0.015,
+            0.115,
         ]
     )
     monkeypatch.setattr(evaluation.time, "perf_counter", lambda: next(timestamps))

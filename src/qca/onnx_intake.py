@@ -3,6 +3,7 @@
 This module does not rewrite or optimize the supplied model. It validates the artifact,
 records its interface and graph characteristics, and hashes referenced external data.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -14,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class TensorPort(BaseModel):
     """A graph input or output as declared by ONNX."""
+
     name: str
     element_type: str
     shape: list[int | str | None]
@@ -21,6 +23,7 @@ class TensorPort(BaseModel):
 
 class ExternalDataArtifact(BaseModel):
     """A tensor payload stored outside the primary ONNX protobuf."""
+
     location: str
     sha256: str
     size_bytes: int
@@ -28,6 +31,7 @@ class ExternalDataArtifact(BaseModel):
 
 class ModelManifest(BaseModel):
     """Stable, JSON-serializable description of an inspected ONNX artifact."""
+
     model_config = ConfigDict(extra="forbid")
     schema_version: str = "1.0"
     model_path: str
@@ -61,7 +65,8 @@ def _tensor_port(value_info: Any, onnx: Any) -> TensorPort:
     tensor_type = value_info.type.tensor_type
     element_type = (
         onnx.TensorProto.DataType.Name(tensor_type.elem_type)
-        if tensor_type.elem_type else "UNDEFINED"
+        if tensor_type.elem_type
+        else "UNDEFINED"
     )
     dimensions: list[int | str | None] = []
     for dim in tensor_type.shape.dim:
@@ -108,9 +113,7 @@ def inspect_onnx_model(model_path: str | Path, *, run_checker: bool = True) -> M
         metadata = {item.key: item.value for item in initializer.external_data}
         location = metadata.get("location")
         if not location:
-            raise ModelIntakeError(
-                f"External tensor {initializer.name!r} has no data location"
-            )
+            raise ModelIntakeError(f"External tensor {initializer.name!r} has no data location")
         payload = (base_dir / location).resolve()
         try:
             payload.relative_to(base_dir)
@@ -122,11 +125,13 @@ def inspect_onnx_model(model_path: str | Path, *, run_checker: bool = True) -> M
             raise ModelIntakeError(f"External tensor data file is missing: {location}")
         normalized_location = payload.relative_to(base_dir).as_posix()
         if normalized_location not in seen_external:
-            external_artifacts.append(ExternalDataArtifact(
-                location=normalized_location,
-                sha256=_sha256(payload),
-                size_bytes=payload.stat().st_size,
-            ))
+            external_artifacts.append(
+                ExternalDataArtifact(
+                    location=normalized_location,
+                    sha256=_sha256(payload),
+                    size_bytes=payload.stat().st_size,
+                )
+            )
             seen_external.add(normalized_location)
 
     operator_counts: dict[str, int] = {}

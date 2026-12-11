@@ -1,4 +1,5 @@
 """Deterministic, atomic JSON report writing."""
+
 from __future__ import annotations
 
 import json
@@ -12,12 +13,15 @@ from qca.contracts import ExperimentReport
 def write_json_report(report: ExperimentReport, destination: str | Path) -> Path:
     path = Path(destination)
     path.parent.mkdir(parents=True, exist_ok=True)
-    payload = json.dumps(
-        report.model_dump(mode="json"),
-        indent=2,
-        sort_keys=True,
-        allow_nan=False,
-    ) + "\n"
+    payload = (
+        json.dumps(
+            report.model_dump(mode="json"),
+            indent=2,
+            sort_keys=True,
+            allow_nan=False,
+        )
+        + "\n"
+    )
 
     fd, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
     try:

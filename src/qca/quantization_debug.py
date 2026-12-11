@@ -1,4 +1,5 @@
 """Intermediate-activation debugging built on ONNX Runtime's public quantization APIs."""
+
 from __future__ import annotations
 
 import json
@@ -84,9 +85,7 @@ def debug_quantization_loss(
             modify_model_output_intermediate_tensors,
         )
     except ImportError as exc:
-        raise RuntimeError(
-            "Quantization debug requires ONNX Runtime's qdq_loss_debug API"
-        ) from exc
+        raise RuntimeError("Quantization debug requires ONNX Runtime's qdq_loss_debug API") from exc
 
     base: dict[str, Any] = {
         "debugger": "onnxruntime.quantization.qdq_loss_debug",
@@ -122,11 +121,13 @@ def debug_quantization_loss(
             continue
         ref_values, cand_values = pairs
         for sample_index, (ref, cand) in enumerate(zip(ref_values, cand_values, strict=False)):
-            errors.append({
-                "tensor": str(name),
-                "sample_index": sample_index,
-                **_activation_error(ref, cand),
-            })
+            errors.append(
+                {
+                    "tensor": str(name),
+                    "sample_index": sample_index,
+                    **_activation_error(ref, cand),
+                }
+            )
     errors.sort(
         key=lambda item: (
             item["normalized_rmse"] is None,

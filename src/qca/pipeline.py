@@ -1,4 +1,5 @@
 """End-to-end classification audit orchestration."""
+
 from __future__ import annotations
 
 import hashlib
@@ -61,6 +62,7 @@ def run_audit(
     progress_callback: Callable[[str, int, str], None] | None = None,
 ) -> Path:
     """Run intake, dataset audit, static PTQ, paired evaluation and quality gates."""
+
     def progress(state: str, percent: int, message: str) -> None:
         if progress_callback is not None:
             progress_callback(state, percent, message)
@@ -91,9 +93,7 @@ def run_audit(
         sample for sample in manifest.samples if sample.split == config.evaluation_split
     ]
     if not evaluation_records:
-        raise ValueError(
-            f"No samples found for evaluation split {config.evaluation_split!r}"
-        )
+        raise ValueError(f"No samples found for evaluation split {config.evaluation_split!r}")
     if any(sample.label is None for sample in evaluation_records):
         raise ValueError(
             f"Every sample in evaluation split {config.evaluation_split!r} must have a label"
@@ -107,9 +107,7 @@ def run_audit(
                 "class index matching the model output."
             ) from exc
         if label_index < 0:
-            raise ValueError(
-                f"Evaluation label for sample {sample.sample_id!r} cannot be negative"
-            )
+            raise ValueError(f"Evaluation label for sample {sample.sample_id!r} cannot be negative")
 
     run_id = f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex[:8]}"
     output = (base / config.output_dir / run_id).resolve()
@@ -172,23 +170,15 @@ def run_audit(
         if float_slice["count"] != int8_slice["count"]:
             raise ValueError(f"FP32 and INT8 sample counts differ for slice {slice_name!r}")
         slice_count = int8_slice["count"]
-        slice_drop_pp = (
-            float_slice["accuracy"] - int8_slice["accuracy"]
-        ) * 100.0
+        slice_drop_pp = (float_slice["accuracy"] - int8_slice["accuracy"]) * 100.0
         slice_results.append(
             SliceResult(
                 name=slice_name,
                 count=slice_count,
                 metrics={
-                    "fp32_top1_accuracy": _metric(
-                        float_slice["accuracy"], "ratio", slice_count
-                    ),
-                    "int8_top1_accuracy": _metric(
-                        int8_slice["accuracy"], "ratio", slice_count
-                    ),
-                    "accuracy_drop": _metric(
-                        slice_drop_pp, "percentage_points", slice_count
-                    ),
+                    "fp32_top1_accuracy": _metric(float_slice["accuracy"], "ratio", slice_count),
+                    "int8_top1_accuracy": _metric(int8_slice["accuracy"], "ratio", slice_count),
+                    "accuracy_drop": _metric(slice_drop_pp, "percentage_points", slice_count),
                 },
             )
         )
@@ -214,9 +204,7 @@ def run_audit(
                 threshold=config.max_p95_latency_ms,
                 comparison="<=",
                 passed=observed <= config.max_p95_latency_ms,
-                explanation=(
-                    f"INT8 p95 latency measured with {config.execution_provider}."
-                ),
+                explanation=(f"INT8 p95 latency measured with {config.execution_provider}."),
             )
         )
 
@@ -289,9 +277,7 @@ def run_audit(
             "int8_p99_latency": _metric(
                 int8["latency_ms"]["p99_ms"], "ms", int8["latency_observations"]
             ),
-            "speedup": _metric(
-                comparison["speedup"], "ratio", int8["sample_count"]
-            ),
+            "speedup": _metric(comparison["speedup"], "ratio", int8["sample_count"]),
             "model_size_reduction": _metric(
                 comparison["model_size_reduction_percent"], "percent", 1
             ),

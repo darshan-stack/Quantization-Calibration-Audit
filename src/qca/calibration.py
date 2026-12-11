@@ -1,4 +1,5 @@
 """Deterministic ONNX Runtime calibration data reader for image datasets."""
+
 from __future__ import annotations
 
 import hashlib
@@ -16,6 +17,7 @@ from qca.datasets import DatasetManifest, SampleRecord, audit_manifest
 try:
     from onnxruntime.quantization import CalibrationDataReader as _CalibrationDataReader
 except ImportError:  # Keep the core package importable without the ONNX extra.
+
     class _CalibrationDataReader:  # type: ignore[no-redef]
         pass
 
@@ -97,9 +99,7 @@ def select_calibration_samples(
         raise ValueError("Manifest contains no calibration samples")
     ordered = sorted(
         candidates,
-        key=lambda sample: hashlib.sha256(
-            f"{seed}\0{sample.sample_id}".encode()
-        ).hexdigest(),
+        key=lambda sample: hashlib.sha256(f"{seed}\0{sample.sample_id}".encode()).hexdigest(),
     )
     return ordered[:limit]
 
@@ -137,9 +137,7 @@ class DeterministicCalibrationDataReader(_CalibrationDataReader):
             image_path.relative_to(self.root)
         except ValueError as exc:
             raise ValueError(f"Calibration sample escapes dataset root: {sample.path}") from exc
-        return {
-            self.preprocessing.input_name: preprocess_image(image_path, self.preprocessing)
-        }
+        return {self.preprocessing.input_name: preprocess_image(image_path, self.preprocessing)}
 
     def rewind(self) -> None:
         self._index = 0

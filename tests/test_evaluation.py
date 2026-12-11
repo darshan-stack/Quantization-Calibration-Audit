@@ -6,8 +6,11 @@ from qca.evaluation import compare_evaluations
 
 
 def _result(
-    *, split: str = "validation", accuracy: float = 0.9,
-    latency: float = 10.0, size: int = 1000,
+    *,
+    split: str = "validation",
+    accuracy: float = 0.9,
+    latency: float = 10.0,
+    size: int = 1000,
     sample_ids: list[str] | None = None,
 ) -> dict:
     ids = sample_ids or [f"id-{index:03d}" for index in range(20)]

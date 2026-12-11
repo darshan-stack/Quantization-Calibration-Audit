@@ -27,9 +27,7 @@ def test_html_report_renders_slice_accuracy(tmp_path):
                 metrics={
                     "fp32_top1_accuracy": MetricValue(value=0.9, unit="ratio", samples=4),
                     "int8_top1_accuracy": MetricValue(value=0.8, unit="ratio", samples=4),
-                    "accuracy_drop": MetricValue(
-                        value=10.0, unit="percentage_points", samples=4
-                    ),
+                    "accuracy_drop": MetricValue(value=10.0, unit="percentage_points", samples=4),
                 },
             )
         ],
