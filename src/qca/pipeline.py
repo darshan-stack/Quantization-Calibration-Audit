@@ -37,8 +37,19 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _metric(value: float | None, unit: str, samples: int) -> MetricValue:
-    return MetricValue(value=value, unit=unit, samples=samples)
+def _metric(
+    value: float | None,
+    unit: str,
+    samples: int,
+    confidence_interval: tuple[float, float] | None = None,
+) -> MetricValue:
+    return MetricValue(
+        value=value,
+        unit=unit,
+        samples=samples,
+        confidence_interval=list(confidence_interval) if confidence_interval else None,
+        confidence_level=0.95 if confidence_interval else None,
+    )
 
 
 def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
@@ -215,10 +226,16 @@ def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
         },
         metrics={
             "fp32_top1_accuracy": _metric(
-                fp32["top1_accuracy"], "ratio", fp32["sample_count"]
+                fp32["top1_accuracy"],
+                "ratio",
+                fp32["sample_count"],
+                fp32["accuracy_confidence_interval"],
             ),
             "int8_top1_accuracy": _metric(
-                int8["top1_accuracy"], "ratio", int8["sample_count"]
+                int8["top1_accuracy"],
+                "ratio",
+                int8["sample_count"],
+                int8["accuracy_confidence_interval"],
             ),
             "accuracy_drop": _metric(
                 comparison["accuracy_drop_pp"],
@@ -252,8 +269,20 @@ def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
         },
         gates=gates,
         slices=slice_results,
+        diagnostics={
+            "paired_prediction_analysis": comparison["paired_prediction_analysis"],
+            "statistical_interpretation": (
+                "Wilson score intervals are marginal accuracy intervals; exact McNemar "
+                "uses paired correctness discordances. Neither alone establishes "
+                "deployment safety."
+            ),
+        },
         warnings=[
             "Initial evaluator: single-input image classification with integer class-index labels.",
+            (
+                "Accuracy confidence intervals use the 95% Wilson score method; interpret "
+                "cautiously for small or non-representative evaluation sets."
+            ),
             (
                 "Latency is measured on the selected ONNX Runtime provider in this "
                 "environment; it is not a target-device guarantee."

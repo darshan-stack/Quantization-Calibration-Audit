@@ -140,6 +140,9 @@ def test_real_onnx_ptq_pipeline_writes_reproducible_artifacts(tmp_path):
     assert report["datasets"]["evaluation_split"] == "validation"
     assert report["metrics"]["fp32_top1_accuracy"]["samples"] == 4
     assert report["metrics"]["int8_top1_accuracy"]["samples"] == 4
+    assert report["metrics"]["fp32_top1_accuracy"]["confidence_level"] == 0.95
+    assert len(report["metrics"]["fp32_top1_accuracy"]["confidence_interval"]) == 2
+    assert report["diagnostics"]["paired_prediction_analysis"]["discordant_pairs"] >= 0
     assert report["metrics"]["fp32_p95_latency"]["samples"] == 8
     assert report["metrics"]["int8_p95_latency"]["samples"] == 8
     assert len(report["slices"]) == 1

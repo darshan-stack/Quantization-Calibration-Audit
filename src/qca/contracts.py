@@ -16,6 +16,8 @@ class MetricValue(StrictModel):
     unit: str
     samples: int = Field(ge=0)
     note: str | None = None
+    confidence_interval: list[float] | None = None
+    confidence_level: float | None = None
 
 
 class SliceResult(StrictModel):
@@ -44,5 +46,6 @@ class ExperimentReport(StrictModel):
     datasets: dict[str, Any] = Field(default_factory=dict)
     metrics: dict[str, MetricValue] = Field(default_factory=dict)
     slices: list[SliceResult] = Field(default_factory=list)
+    diagnostics: dict[str, Any] = Field(default_factory=dict)
     gates: list[QualityGate] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)

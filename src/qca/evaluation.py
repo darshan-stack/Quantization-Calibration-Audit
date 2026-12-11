@@ -10,7 +10,7 @@ import numpy as np
 
 from qca.calibration import ImagePreprocessing, preprocess_image
 from qca.datasets import DatasetManifest
-from qca.metrics import accuracy_drop, latency_summary
+from qca.metrics import accuracy_drop, exact_mcnemar_pvalue, latency_summary, wilson_interval
 
 
 def _sha256(path: Path) -> str:
@@ -78,6 +78,7 @@ def evaluate_classifier(
     per_class: dict[str, dict[str, int]] = {}
     slice_buckets: dict[str, dict[str, int]] = {}
     sample_ids: list[str] = []
+    correctness: list[bool] = []
     for record in records:
         image_path = (root / record.path).resolve(strict=True)
         try:
@@ -135,6 +136,7 @@ def evaluate_classifier(
         expected = str(expected_index)
         is_correct = prediction == expected
         correct += int(is_correct)
+        correctness.append(is_correct)
         bucket = per_class.setdefault(expected, {"correct": 0, "total": 0})
         bucket["correct"] += int(is_correct)
         bucket["total"] += 1
@@ -169,6 +171,8 @@ def evaluate_classifier(
         "providers_used": providers_used,
         "sample_count": len(records),
         "top1_accuracy": correct / len(records),
+        "accuracy_confidence_interval": wilson_interval(correct, len(records)),
+        "correctness": correctness,
         "class_accuracy": class_accuracy,
         "slice_accuracy": slice_accuracy,
         "latency_ms": summary,
@@ -199,10 +203,24 @@ def compare_evaluations(
     if reference["sample_count"] != candidate["sample_count"]:
         raise ValueError("Reference and candidate evaluation sample counts differ")
     drop = accuracy_drop(reference["top1_accuracy"], candidate["top1_accuracy"])
+    paired = zip(reference["correctness"], candidate["correctness"], strict=True)
+    discordances = [(fp32_ok, int8_ok) for fp32_ok, int8_ok in paired]
+    fp32_only_correct = sum(fp32_ok and not int8_ok for fp32_ok, int8_ok in discordances)
+    int8_only_correct = sum(not fp32_ok and int8_ok for fp32_ok, int8_ok in discordances)
     ref_latency = reference["latency_ms"]["mean_ms"]
     cand_latency = candidate["latency_ms"]["mean_ms"]
     return {
         "accuracy_drop_pp": drop,
+        "paired_prediction_analysis": {
+            "fp32_correct_int8_incorrect": fp32_only_correct,
+            "fp32_incorrect_int8_correct": int8_only_correct,
+            "discordant_pairs": fp32_only_correct + int8_only_correct,
+            "exact_mcnemar_p_value": exact_mcnemar_pvalue(fp32_only_correct, int8_only_correct),
+            "method": (
+                "Two-sided exact McNemar test on paired correctness outcomes; descriptive, "
+                "not a deployment gate."
+            ),
+        },
         "mean_latency_change_percent": (
             (cand_latency - ref_latency) / ref_latency * 100.0 if ref_latency else None
         ),
