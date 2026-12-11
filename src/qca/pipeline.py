@@ -279,7 +279,10 @@ def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
         },
         warnings=[
             "Initial evaluator: single-input image classification with integer class-index labels.",
-            "Accuracy confidence intervals use the 95% Wilson score method; interpret cautiously for small or non-representative evaluation sets.",
+            (
+                "Accuracy confidence intervals use the 95% Wilson score method; interpret "
+                "cautiously for small or non-representative evaluation sets."
+            ),
             (
                 "Latency is measured on the selected ONNX Runtime provider in this "
                 "environment; it is not a target-device guarantee."
