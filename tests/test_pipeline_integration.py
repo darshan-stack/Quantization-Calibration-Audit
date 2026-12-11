@@ -167,11 +167,19 @@ def test_real_onnx_ptq_pipeline_writes_reproducible_artifacts(tmp_path):
     assert len(fingerprints["normalized_config_sha256"]) == 64
     assert fingerprints["source_model_sha256"] == source_hash
     assert fingerprints["dataset_manifest_sha256"] == report["datasets"]["manifest_sha256"]
-    assert fingerprints["preprocessing_sha256"] == report["datasets"]["calibration"]["preprocessing_fingerprint"]
+    assert (
+        fingerprints["preprocessing_sha256"]
+        == report["datasets"]["calibration"]["preprocessing_fingerprint"]
+    )
     assert len(fingerprints["calibration_sample_ids_sha256"]) == 64
     assert provenance["settings"]["seed"] == 17
     assert provenance["settings"]["benchmark_runs_per_sample"] == 2
-    assert provenance["environment"]["execution_providers_active"] == ["CPUExecutionProvider"]
+    assert provenance["settings"]["intra_op_num_threads"] == 0
+    assert provenance["settings"]["inter_op_num_threads"] == 0
+    assert report["environment"]["execution_provider_requested"] == "CPUExecutionProvider"
+    assert provenance["environment"]["execution_providers_active"] == [
+        "CPUExecutionProvider"
+    ]
     assert "bitwise reproduction is not guaranteed" in provenance["reproducibility_note"]
 
 

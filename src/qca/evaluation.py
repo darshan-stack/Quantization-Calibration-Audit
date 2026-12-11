@@ -31,6 +31,8 @@ def evaluate_classifier(
     provider: str = "CPUExecutionProvider",
     warmup_runs: int = 5,
     benchmark_runs: int = 30,
+    intra_op_num_threads: int = 0,
+    inter_op_num_threads: int = 0,
 ) -> dict[str, Any]:
     """Evaluate top-1 classification and report per-invocation latency distribution.
 
@@ -40,6 +42,8 @@ def evaluate_classifier(
     """
     if warmup_runs < 0 or benchmark_runs < 1:
         raise ValueError("warmup_runs must be >= 0 and benchmark_runs must be >= 1")
+    if intra_op_num_threads < 0 or inter_op_num_threads < 0:
+        raise ValueError("ONNX Runtime thread counts must be >= 0 (0 means runtime default)")
     model = Path(model_path).resolve(strict=True)
     root = Path(dataset_root).resolve(strict=True)
     if not root.is_dir():
@@ -55,7 +59,12 @@ def evaluate_classifier(
     except ImportError as exc:
         raise RuntimeError("Install the ONNX extra: pip install -e '.[onnx]'") from exc
 
-    session = ort.InferenceSession(str(model), providers=[provider])
+    session_options = ort.SessionOptions()
+    session_options.intra_op_num_threads = intra_op_num_threads
+    session_options.inter_op_num_threads = inter_op_num_threads
+    session = ort.InferenceSession(
+        str(model), sess_options=session_options, providers=[provider]
+    )
     providers_used = session.get_providers()
     if not providers_used or providers_used[0] != provider:
         raise RuntimeError(
@@ -169,6 +178,11 @@ def evaluate_classifier(
         "sample_ids": sample_ids,
         "provider_requested": provider,
         "providers_used": providers_used,
+        "session_options": {
+            "intra_op_num_threads": intra_op_num_threads,
+            "inter_op_num_threads": inter_op_num_threads,
+            "thread_count_semantics": "0 delegates thread-count selection to ONNX Runtime.",
+        },
         "sample_count": len(records),
         "top1_accuracy": correct / len(records),
         "accuracy_confidence_interval": wilson_interval(correct, len(records)),

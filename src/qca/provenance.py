@@ -107,6 +107,8 @@ def build_provenance(
             "execution_provider_requested": config.execution_provider,
             "warmup_runs_per_sample": config.warmup_runs,
             "benchmark_runs_per_sample": config.benchmark_runs,
+            "intra_op_num_threads": config.intra_op_num_threads,
+            "inter_op_num_threads": config.inter_op_num_threads,
             "quantization": {
                 "format": config.quant_format,
                 "activation_type": config.activation_type,
@@ -124,4 +126,3 @@ def build_provenance(
             "thread scheduling, or nondeterministic kernels."
         ),
     }
-}

@@ -131,6 +131,8 @@ def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
         provider=config.execution_provider,
         warmup_runs=config.warmup_runs,
         benchmark_runs=config.benchmark_runs,
+        intra_op_num_threads=config.intra_op_num_threads,
+        inter_op_num_threads=config.inter_op_num_threads,
     )
     int8 = evaluate_classifier(
         quantized_path,
