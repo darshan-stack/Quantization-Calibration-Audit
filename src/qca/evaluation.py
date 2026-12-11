@@ -55,7 +55,9 @@ def _summarize_runtime_profile(profile_path: str | Path) -> dict[str, Any]:
             operator_nodes[op_name] = operator_nodes.get(op_name, 0) + 1
         duration = event.get("dur")
         if isinstance(duration, (int, float)) and duration >= 0:
-            provider_duration_us[provider] = provider_duration_us.get(provider, 0.0) + float(duration)
+            provider_duration_us[provider] = (
+                provider_duration_us.get(provider, 0.0) + float(duration)
+            )
 
     return {
         "profile_path": str(path),
