@@ -161,6 +161,18 @@ def test_real_onnx_ptq_pipeline_writes_reproducible_artifacts(tmp_path):
     assert (output_dir / "config.snapshot.yaml").is_file()
     assert report["model"]["quantized_sha256"]
     assert report["model"]["quantization"]["source_opset"] == 13
+    provenance = report["diagnostics"]["provenance"]
+    fingerprints = provenance["fingerprints"]
+    assert len(fingerprints["config_snapshot_sha256"]) == 64
+    assert len(fingerprints["normalized_config_sha256"]) == 64
+    assert fingerprints["source_model_sha256"] == source_hash
+    assert fingerprints["dataset_manifest_sha256"] == report["datasets"]["manifest_sha256"]
+    assert fingerprints["preprocessing_sha256"] == report["datasets"]["calibration"]["preprocessing_fingerprint"]
+    assert len(fingerprints["calibration_sample_ids_sha256"]) == 64
+    assert provenance["settings"]["seed"] == 17
+    assert provenance["settings"]["benchmark_runs_per_sample"] == 2
+    assert provenance["environment"]["execution_providers_active"] == ["CPUExecutionProvider"]
+    assert "bitwise reproduction is not guaranteed" in provenance["reproducibility_note"]
 
 
 def test_invalid_evaluation_label_fails_before_run_directory_creation(tmp_path):

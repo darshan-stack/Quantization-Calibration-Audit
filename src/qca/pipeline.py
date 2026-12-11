@@ -3,13 +3,9 @@ from __future__ import annotations
 
 import hashlib
 import json
-import platform
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-
-import numpy as np
-import onnxruntime as ort
 
 from qca.calibration import (
     DeterministicCalibrationDataReader,
@@ -22,6 +18,7 @@ from qca.datasets import DatasetManifest, audit_manifest
 from qca.evaluation import compare_evaluations, evaluate_classifier
 from qca.html_reporting import write_html_report
 from qca.onnx_intake import inspect_onnx_model
+from qca.provenance import build_provenance
 from qca.quantization import quantize_onnx_model, validate_quantization_opset
 from qca.reporting import write_json_report
 from qca.representativeness import audit_calibration_representativeness
@@ -207,6 +204,16 @@ def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
         )
 
     status = "passed" if all(gate.passed for gate in gates) else "failed"
+    provenance = build_provenance(
+        config=config,
+        config_path=config_file,
+        manifest_path=manifest_path,
+        source_model_path=source,
+        quantized_model_path=quantized_path,
+        preprocessing=preprocessing,
+        calibration_sample_ids=reader.sample_ids,
+        active_providers=fp32["providers_used"],
+    )
     report = ExperimentReport(
         run_id=run_id,
         status=status,
@@ -220,14 +227,7 @@ def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
             "intake": model_manifest.model_dump(mode="json"),
             "quantization": quantization,
         },
-        environment={
-            "python": platform.python_version(),
-            "platform": platform.platform(),
-            "numpy": np.__version__,
-            "onnxruntime": ort.__version__,
-            "execution_provider_requested": config.execution_provider,
-            "execution_providers_available": ort.get_available_providers(),
-        },
+        environment=provenance["environment"],
         datasets={
             **dataset_summary,
             "manifest_path": str(manifest_path),
@@ -282,6 +282,7 @@ def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
         gates=gates,
         slices=slice_results,
         diagnostics={
+            "provenance": provenance,
             "paired_prediction_analysis": comparison["paired_prediction_analysis"],
             "statistical_interpretation": (
                 "Wilson score intervals are marginal accuracy intervals; exact McNemar "

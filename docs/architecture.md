@@ -23,3 +23,18 @@ The audit engine owns experiment identity, dataset manifests, measurements, qual
 - A missing metric is null with an explanation, never zero.
 - Preserve raw observations so percentile calculations can be recomputed.
 - A run directory is immutable after completion; write a new run for every change.
+
+## Experiment provenance
+
+Each completed report records content fingerprints for the raw configuration snapshot,
+normalized configuration, dataset manifest, source and quantized ONNX models,
+preprocessing contract, and ordered calibration sample IDs. The provenance section
+also records the seed, calibration/evaluation settings, quantization parameters,
+benchmark iteration counts, active execution provider, package versions, and
+descriptive host metadata.
+
+Fingerprints make accidental input/configuration drift detectable and help identify
+which run artifacts belong together. They do not guarantee bitwise reproducibility:
+runtime builds, hardware, execution providers, threading, and nondeterministic
+kernels can change numerical results. Host metadata is descriptive, not proof that
+the run occurred on a deployment target.

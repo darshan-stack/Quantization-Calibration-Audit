@@ -68,7 +68,8 @@ ONNX Runtime or claim to replace its quantization implementation.
 - Per-class accuracy; p50/p95/p99 latency; throughput and model-size deltas.
 - Accuracy-drop and optional p95 latency gates.
 - Activation-level quantization-loss debugging via ONNX Runtime APIs.
-- Versioned JSON and standalone HTML audit reports, config snapshots and SHA-256 provenance.
+- Versioned JSON and standalone HTML audit reports, config snapshots and SHA-256 provenance for models, datasets, preprocessing, configuration and selected calibration records.
+- Environment and benchmark provenance, including runtime/provider versions, host metadata, seeds and exact iteration settings.
 
 ## Installation
 
