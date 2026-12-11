@@ -1,0 +1,41 @@
+# ONNX Runtime execution profiling
+
+QCA can optionally collect ONNX Runtime profiling traces for the FP32 source model
+and INT8 candidate during the same audit.
+
+## Enable it
+
+Add this to the audit YAML:
+
+```yaml
+enable_runtime_profiling: true
+```
+
+When enabled, QCA writes separate profile traces under the run directory:
+
+- `runtime-profiles/fp32_*.json`
+- `runtime-profiles/int8_*.json`
+
+The JSON report records a compact summary under
+`diagnostics.runtime_profiling`: node-event count, observed execution-provider
+node counts, operator node counts, and aggregated provider node-event duration.
+The raw traces are retained for deeper investigation.
+
+## How to interpret it
+
+- Provider counts are derived from ONNX Runtime trace events, not inferred from
+  the requested provider list.
+- Operator counts describe the operators represented in those trace events.
+- Provider durations sum ONNX Runtime node-event durations and may not equal
+  wall-clock session latency because events can overlap or include runtime
+  scheduling effects.
+- Profiling itself adds overhead. Do not compare profiled latency against
+  unprofiled runs as if they were controlled benchmark measurements.
+- These traces do not measure GPU utilization, device memory, power, thermal
+  behavior, memory bandwidth, or application end-to-end latency.
+- An observed provider assignment is not a guarantee of a particular hardware
+  kernel implementation or an INT8-optimized kernel.
+
+Keep normal benchmark runs unprofiled when collecting latency baselines. Use
+profiling as a separate diagnostic pass on the intended deployment host and
+execution provider.
