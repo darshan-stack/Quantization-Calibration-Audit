@@ -11,7 +11,11 @@ from pathlib import Path
 import numpy as np
 import onnxruntime as ort
 
-from qca.calibration import DeterministicCalibrationDataReader, ImagePreprocessing
+from qca.calibration import (
+    DeterministicCalibrationDataReader,
+    ImagePreprocessing,
+    select_calibration_samples,
+)
 from qca.config import AuditConfig
 from qca.contracts import ExperimentReport, MetricValue, QualityGate, SliceResult
 from qca.datasets import DatasetManifest, audit_manifest
@@ -21,7 +25,6 @@ from qca.onnx_intake import inspect_onnx_model
 from qca.quantization import quantize_onnx_model, validate_quantization_opset
 from qca.reporting import write_json_report
 from qca.representativeness import audit_calibration_representativeness
-from qca.calibration import select_calibration_samples
 
 
 def load_dataset_manifest(path: str | Path) -> DatasetManifest:
