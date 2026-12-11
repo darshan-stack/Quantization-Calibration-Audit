@@ -1,145 +1,75 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  Activity, ArrowDownToLine, ArrowRight, Atom, Bell, Box, Braces, ChevronDown,
-  Cpu, Database, FileCode2, Gauge, Layers, LayoutDashboard, Menu, MoreHorizontal, Plus, Settings2,
-  ShieldCheck, SlidersHorizontal, Sparkles, UploadCloud, Workflow,
-  Zap
+  Activity, ArrowRight, Atom, Bell, Box, Braces, ChevronDown, Cpu, Database,
+  FileCode2, Gauge, Layers, LayoutDashboard, Menu, MoreHorizontal, Plus, Settings2,
+  ShieldCheck, Sparkles, UploadCloud, Workflow
 } from "lucide-react";
-import { GraphCanvas } from "./components/GraphCanvas";
-import { LogsPanel } from "./components/LogsPanel";
 import { MetricCard } from "./components/MetricCard";
-import { Pipeline } from "./components/Pipeline";
-import { pipelineStages } from "./data/workspace";
-import { QcaApiClient, type QcaJobEvent, type QcaModel } from "./lib/api";
+import { QcaApiClient, type QcaJobEvent, type QcaModel, type QcaRun } from "./lib/api";
 
+type Page = "Overview" | "Model explorer" | "Datasets" | "Experiments" | "Benchmarks";
 const navItems = [
-  { icon: LayoutDashboard, label: "Overview", active: false },
-  { icon: Box, label: "Model explorer", active: true, count: "01" },
-  { icon: Database, label: "Datasets", active: false, count: "03" },
-  { icon: Activity, label: "Experiments", active: false },
-  { icon: Gauge, label: "Benchmarks", active: false },
+  { icon: LayoutDashboard, label: "Overview" as const },
+  { icon: Box, label: "Model explorer" as const, count: "01" },
+  { icon: Database, label: "Datasets" as const },
+  { icon: Activity, label: "Experiments" as const },
+  { icon: Gauge, label: "Benchmarks" as const },
 ];
-const tabs = ["Graph", "Pipeline", "Tensor map", "Metadata"];
-
-function App() {
-  const [activeStage, setActiveStage] = useState(1);
-  const [activeTab, setActiveTab] = useState("Graph");
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [manifestFile, setManifestFile] = useState<File | null>(null);
-  const [datasetArchive, setDatasetArchive] = useState<File | null>(null);
-  const [model, setModel] = useState<QcaModel | null>(null);
-  const [job, setJob] = useState<QcaJobEvent | null>(null);
-  const [jobEvents, setJobEvents] = useState<QcaJobEvent[]>([]);
-  const [apiError, setApiError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const api = useMemo(() => new QcaApiClient(), []);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const selectedStage = useMemo(() => pipelineStages[activeStage], [activeStage]);
-
-  useEffect(() => {
-    if (!job?.job_id || job.state === "completed" || job.state === "failed") return;
-    return api.subscribeToJob(job.job_id, (event) => { setJob(event); setJobEvents((current) => [...current, event]); });
-  }, [api, job?.job_id, job?.state]);
-
-  async function inspectSelectedModel() {
-    if (!selectedFile) return;
-    setBusy(true); setApiError(null);
-    try { setModel(await api.inspectModel(selectedFile)); }
-    catch (error) { setApiError(error instanceof Error ? error.message : "Model inspection failed"); }
-    finally { setBusy(false); }
-  }
-
-  async function startAudit() {
-    if (!model || !manifestFile || !datasetArchive) return;
-    setBusy(true); setApiError(null); setJob(null); setJobEvents([]);
-    try {
-      const form = new FormData();
-      form.set("model_id", model.model_id);
-      form.set("manifest", manifestFile);
-      form.set("dataset_archive", datasetArchive);
-      form.set("config_json", JSON.stringify({
-        project_name: "QCA Laboratory experiment", calibration_samples: 256, seed: 0,
-        quant_format: "QDQ", activation_type: "QUInt8", weight_type: "QInt8",
-        calibration_method: "MinMax", per_channel: true, reduce_range: false,
-        execution_provider: "CPUExecutionProvider", evaluation_split: "validation",
-        warmup_runs: 10, benchmark_runs: 100, intra_op_num_threads: 0,
-        inter_op_num_threads: 0, max_accuracy_drop_pp: 1.0,
-      }));
-      const response = await fetch("/api/jobs", { method: "POST", body: form });
-      if (!response.ok) throw new Error(`Audit submission failed (${response.status}): ${await response.text()}`);
-      const created = await response.json() as { job_id: string; state: QcaJobEvent["state"]; progress: number; message: string };
-      setJob({ job_id: created.job_id, state: created.state, progress: created.progress, message: created.message, timestamp: new Date().toISOString() });
-    } catch (error) { setApiError(error instanceof Error ? error.message : "Could not start audit"); }
-    finally { setBusy(false); }
-  }
-
-  return (
-    <div className="app-shell">
-      <aside className={`sidebar ${sidebarOpen ? "" : "collapsed"}`}>
-        <div className="brand-lockup"><div className="brand-mark"><Atom size={19} strokeWidth={1.7} /></div><div><b>QCA<span>/</span></b><small>EXPERIMENTAL LAB</small></div></div>
-        <button className="workspace-switch"><span className="workspace-dot" /><span><b>Edge Intelligence</b><small>PERSONAL WORKSPACE</small></span><ChevronDown size={13} /></button>
-        <div className="side-label">LABORATORY</div>
-        <nav>{navItems.map(({ icon: Icon, label, active, count }) => <button key={label} className={active ? "nav-item active" : "nav-item"}><Icon size={16} /><span>{label}</span>{count && <small>{count}</small>}</button>)}</nav>
-        <div className="side-label models-label">MODEL REGISTRY <button aria-label="Add model"><Plus size={13} /></button></div>
-        <div className="model-item selected"><div className="model-icon"><Cpu size={15} /></div><span><b>mobilenet_v2</b><small>ONNX · FP32 · 13.6 MB</small></span><i /></div>
-        <div className="model-item dimmed"><div className="model-icon"><Braces size={15} /></div><span><b>resnet18</b><small>NOT CONNECTED</small></span></div>
-        <div className="sidebar-bottom"><div className="compute-card"><div><span>COMPUTE STATUS</span><i className="status-dot" /></div><b>LOCAL / DISCONNECTED</b><small>Connect QCA API to execute jobs.</small></div><button className="nav-item"><Settings2 size={16} /><span>Settings</span></button><button className="user-profile"><div>Q</div><span><b>Research workspace</b><small>Local session</small></span><MoreHorizontal size={16} /></button></div>
-      </aside>
-
-      <main className="main-area">
-        <header className="topbar">
-          <div className="breadcrumbs"><button className="icon-button mobile-menu" onClick={() => setSidebarOpen(!sidebarOpen)}><Menu size={16} /></button><span>WORKSPACE</span><i>/</i><b>MODEL EXPLORER</b><i>/</i><strong>mobilenet_v2</strong></div>
-          <div className="topbar-actions"><div className="runtime-pill"><span /> ONNX RUNTIME <b>CPU</b></div><button className="icon-button"><Bell size={15} /></button><button className="avatar">Q</button></div>
-        </header>
-
-        <div className="content">
-          <section className="page-heading">
-            <div><div className="eyebrow"><span>EXPERIMENT 001</span><i /> MODEL INSPECTION</div><h1>Model <em>anatomy.</em></h1><p>Inspect the computational graph. Trace tensor flow. Understand what quantization changes.</p></div>
-            <div className="heading-actions"><label className="secondary-button upload-button"><UploadCloud size={15} />{selectedFile ? selectedFile.name : "CHOOSE ONNX"}<input type="file" accept=".onnx" onChange={(event) => { setSelectedFile(event.target.files?.[0] ?? null); setModel(null); }} /></label><button className="secondary-button" disabled={!selectedFile || busy} onClick={inspectSelectedModel}>{busy ? "INSPECTING…" : model ? "MODEL INSPECTED ✓" : "INSPECT MODEL"}</button><button className="primary-button" disabled={!model || !manifestFile || !datasetArchive || busy} onClick={startAudit}><Sparkles size={14} /> START AUDIT <span>↗</span></button></div>
-          </section>
-
-          <section className="metrics-grid">
-            <MetricCard label="MODEL SIZE" value={model ? (model.model_size_bytes / (1024 * 1024)).toFixed(1) : "—"} unit="MB" note={model ? "Inspected upload · source artifact" : "Awaiting ONNX upload"} icon={<Database size={14} />} delay={0.03} />
-            <MetricCard label="GRAPH NODES" value={model ? String(model.node_count) : "—"} unit="OPS" note={model ? `${Object.keys(model.operator_counts).length} operator types` : "Awaiting ONNX upload"} icon={<Workflow size={14} />} tone="blue" delay={0.08} />
-            <MetricCard label="OPSET VERSION" value={model ? String(model.opsets["ai.onnx"] ?? Object.values(model.opsets)[0] ?? "—") : "—"} unit="ONNX" note={model ? `IR version ${model.ir_version}` : "Awaiting ONNX upload"} icon={<FileCode2 size={14} />} delay={0.13} />
-            <MetricCard label="QUANTIZATION" value={job?.state === "completed" ? "DONE" : job?.state === "failed" ? "FAIL" : job ? "RUN" : "INT8"} unit="TARGET" note={job ? job.message : "Static PTQ · QDQ target"} icon={<Zap size={14} />} tone="lime" delay={0.18} />
-          </section>
-
-          {apiError && <div className="api-alert" role="alert">{apiError}</div>}
-          <section className="upload-workflow"><div><b>DATASET INPUT</b><small>Upload a manifest JSON and a ZIP containing the manifest-relative image files.</small></div><label className="secondary-button upload-button">{manifestFile ? manifestFile.name : "CHOOSE MANIFEST"}<input type="file" accept=".json,application/json" onChange={(event) => setManifestFile(event.target.files?.[0] ?? null)} /></label><label className="secondary-button upload-button">{datasetArchive ? datasetArchive.name : "CHOOSE DATASET ZIP"}<input type="file" accept=".zip,application/zip" onChange={(event) => setDatasetArchive(event.target.files?.[0] ?? null)} /></label><span className="upload-status">{model ? `${model.node_count} nodes · opset ${model.opsets["ai.onnx"] ?? "?"} · ${model.inputs.length} input(s)` : "Model not inspected"}</span></section>
-          {job && <section className="job-status"><div><b>JOB {job.job_id.slice(0, 8)}</b><span>{job.message}</span></div><strong>{job.progress ?? 0}% · {job.state.toUpperCase()}</strong></section>}
-          <Pipeline activeStage={activeStage} onSelect={setActiveStage} />
-
-          <section className="workspace-grid">
-            <div className="graph-card">
-              <div className="card-heading"><div><div className="section-eyebrow"><span>COMPUTATIONAL GRAPH</span><span className="muted">/ {selectedStage.name.toUpperCase()}</span></div><h2>Operator topology <small>· SAMPLE VIEW</small></h2></div><div className="card-heading-actions"><button className="tiny-button"><SlidersHorizontal size={13} /> LAYOUT</button><button className="icon-button"><MoreHorizontal size={16} /></button></div></div>
-              <div className="tabs">{tabs.map((tab) => <button key={tab} className={activeTab === tab ? "tab active" : "tab"} onClick={() => setActiveTab(tab)}>{tab}</button>)}</div>
-              {activeTab === "Graph" ? <GraphCanvas /> : <div className="empty-view"><Layers size={22} /><b>{activeTab} view</b><span>Connect an inspected ONNX model to populate real tensor metadata.</span></div>}
-              <div className="graph-foot"><span><i className="status-dot" /> GRAPH RENDERER ONLINE</span><span>{model ? "MODEL INSPECTED · OPERATOR GRAPH VIEW COMING NEXT" : "TOPOLOGY IS ILLUSTRATIVE · NOT MODEL-DERIVED"}</span></div>
-            </div>
-
-            <aside className="inspector-card">
-              <div className="inspector-heading"><div><span>INSPECTOR</span><b>Conv_0 <small>· OPERATOR</small></b></div><button className="icon-button"><MoreHorizontal size={15} /></button></div>
-              <div className="inspector-section"><div className="inspector-label">OPERATOR PROPERTIES <span>01</span></div><div className="property-row"><span>Domain</span><b>ai.onnx</b></div><div className="property-row"><span>Operator</span><b>Conv</b></div><div className="property-row"><span>Node index</span><b>0000</b></div><div className="property-row"><span>Precision</span><b className="blue-text">INT8</b></div></div>
-              <div className="inspector-section"><div className="inspector-label">TENSOR SHAPE <span>02</span></div><div className="tensor-box"><span>OUTPUT · Y</span><b>[1, 32, 112, 112]</b><small>int8 · contiguous</small></div></div>
-              <div className="inspector-section"><div className="inspector-label">QUANTIZATION PARAMETERS <span>03</span></div><div className="property-row"><span>Scale</span><b>0.0078125</b></div><div className="property-row"><span>Zero point</span><b>0</b></div><div className="property-row"><span>Axis</span><b>0</b></div></div>
-              <div className="inspector-note"><ShieldCheck size={14} /><span>Sample values for UI development. Actual tensor and quantization attributes require ONNX graph parsing.</span></div>
-            </aside>
-          </section>
-
-          <section className="lower-grid">
-            <div className="benchmark-card">
-              <div className="card-heading"><div><div className="section-eyebrow"><span>RUNTIME OBSERVABILITY</span><span className="muted">/ NO RUN DATA</span></div><h2>Benchmark snapshot</h2></div><button className="tiny-button"><ArrowDownToLine size={12} /> EXPORT</button></div>
-              <div className="benchmark-empty"><div className="empty-spark"><Activity size={21} /></div><div><b>Waiting for first audit.</b><span>Latency, accuracy, model size and throughput appear here after a real run.</span></div></div>
-              <div className="bench-legend"><span><i className="dot blue" /> FP32 baseline</span><span><i className="dot lime" /> INT8 candidate</span><span className="right">NO SYNTHETIC MEASUREMENTS</span></div>
-            </div>
-            <LogsPanel events={jobEvents} />
-          </section>
-          <footer className="page-footer"><span>QCA LABORATORY <b>0.1.0</b></span><span>SCIENTIFIC VISUALIZATION / EXPERIMENTAL BUILD</span><a href="https://github.com/darshan-stack/Quantization-Calibration-Audit" target="_blank" rel="noreferrer">SOURCE <ArrowRight size={11} /></a></footer>
-        </div>
-      </main>
-    </div>
-  );
+function metric(run: QcaRun | null, key: string, digits = 2) {
+  const v = run?.metrics?.[key]?.value;
+  return typeof v === "number" && Number.isFinite(v) ? v.toFixed(digits) : "—";
 }
-
+function Header({ eyebrow, title, description, action }: {eyebrow:string;title:React.ReactNode;description:string;action?:React.ReactNode}) {
+  return <section className="page-heading"><div><div className="eyebrow"><span>{eyebrow}</span><i/> QCA WORKSPACE</div><h1>{title}</h1><p>{description}</p></div>{action&&<div className="heading-actions">{action}</div>}</section>;
+}
+function Empty({title,text,action}:{title:string;text:string;action?:()=>void}) {
+  return <div className="empty-state"><Layers size={22}/><b>{title}</b><span>{text}</span>{action&&<button className="secondary-button" onClick={action}>GET STARTED <ArrowRight size={12}/></button>}</div>;
+}
+function App() {
+  const routeMap:Record<string,Page>={overview:"Overview",models:"Model explorer","model-explorer":"Model explorer",datasets:"Datasets",experiments:"Experiments",benchmarks:"Benchmarks"};
+  const [page,setPage]=useState<Page>(()=>routeMap[location.pathname.split("/").filter(Boolean)[0]??"overview"]??"Overview");
+  const [sidebarOpen,setSidebarOpen]=useState(true),[apiOnline,setApiOnline]=useState(false),[apiError,setApiError]=useState<string|null>(null);
+  const [runs,setRuns]=useState<QcaRun[]>([]),[selectedRun,setSelectedRun]=useState<QcaRun|null>(null),[job,setJob]=useState<QcaJobEvent|null>(null);
+  const [selectedFile,setSelectedFile]=useState<File|null>(null),[manifestFile,setManifestFile]=useState<File|null>(null),[archive,setArchive]=useState<File|null>(null);
+  const [model,setModel]=useState<QcaModel|null>(null),[manifestStats,setManifestStats]=useState<{total:number;calibration:number;validation:number;test:number;labelled:number}|null>(null);
+  const [manifestRows,setManifestRows]=useState<Array<{sample_id:string;path:string;split:string;label?:string|null}>>([]),[manifestError,setManifestError]=useState<string|null>(null),[busy,setBusy]=useState(false);
+  const api=useMemo(()=>new QcaApiClient(),[]);
+  function navigate(next:Page){setPage(next);history.pushState({}, "", "/"+(next==="Model explorer"?"models":next.toLowerCase()));setApiError(null);}
+  useEffect(()=>{const pop=()=>setPage(routeMap[location.pathname.split("/").filter(Boolean)[0]??"overview"]??"Overview");addEventListener("popstate",pop);return()=>removeEventListener("popstate",pop);},[]);
+  async function refresh(){try{const h=await api.health();setApiOnline(h.status==="ok");setRuns(await api.listRuns());}catch{setApiOnline(false);}}
+  useEffect(()=>{void refresh();const id=setInterval(()=>void refresh(),5000);return()=>clearInterval(id);},[]);
+  useEffect(()=>{if(!job?.job_id||job.state==="completed"||job.state==="failed")return;return api.subscribeToJob(job.job_id,e=>{setJob(e);if(e.state==="completed"||e.state==="failed")void refresh();});},[api,job?.job_id,job?.state]);
+  async function inspectModel(){if(!selectedFile)return;setBusy(true);setApiError(null);try{setModel(await api.inspectModel(selectedFile));}catch(e){setApiError(e instanceof Error?e.message:String(e));}finally{setBusy(false);}}
+  async function validateManifest(file:File){
+    setManifestFile(file);setManifestError(null);setManifestStats(null);setManifestRows([]);
+    try{
+      const data=JSON.parse(await file.text()) as {samples?:Array<{sample_id:string;path:string;split:string;label?:string|null}>};
+      if(!Array.isArray(data.samples)||!data.samples.length)throw new Error("Manifest must contain a non-empty samples array.");
+      const ids=new Set<string>(),paths=new Set<string>();
+      data.samples.forEach((s,i)=>{if(!s.sample_id||!s.path||!s.split)throw new Error(`Sample ${i+1} requires sample_id, path and split.`);if(ids.has(s.sample_id))throw new Error(`Duplicate sample ID: ${s.sample_id}`);if(paths.has(s.path))throw new Error(`Duplicate image path: ${s.path}`);if(s.path.startsWith("/")||s.path.split(/[\\/]/).includes(".."))throw new Error(`Unsafe relative path: ${s.path}`);ids.add(s.sample_id);paths.add(s.path);});
+      const stats={total:data.samples.length,calibration:data.samples.filter(s=>s.split==="calibration").length,validation:data.samples.filter(s=>s.split==="validation").length,test:data.samples.filter(s=>s.split==="test").length,labelled:data.samples.filter(s=>s.label!==null&&s.label!==undefined).length};
+      if(!stats.calibration)throw new Error("At least one calibration record is required.");if(!stats.validation&&!stats.test)throw new Error("A validation or test split is required.");
+      setManifestRows(data.samples);setManifestStats(stats);
+    }catch(e){setManifestError(e instanceof Error?e.message:"Invalid manifest JSON.");}
+  }
+  async function startAudit(){
+    if(!model||!manifestFile||!archive||!manifestStats||manifestError)return;
+    setBusy(true);setApiError(null);setJob(null);
+    try{
+      const form=new FormData();form.set("model_id",model.model_id);form.set("manifest",manifestFile);form.set("dataset_archive",archive);
+      form.set("config_json",JSON.stringify({project_name:"QCA Laboratory experiment",calibration_samples:256,seed:0,quant_format:"QDQ",activation_type:"QUInt8",weight_type:"QInt8",calibration_method:"MinMax",per_channel:true,reduce_range:false,execution_provider:"CPUExecutionProvider",evaluation_split:"validation",warmup_runs:10,benchmark_runs:100,intra_op_num_threads:0,inter_op_num_threads:0,max_accuracy_drop_pp:1.0}));
+      const res=await fetch("/api/jobs",{method:"POST",body:form});if(!res.ok)throw new Error(`Audit submission failed (${res.status}): ${await res.text()}`);
+      const created=await res.json() as {job_id:string;state:QcaJobEvent["state"];progress:number;message:string};
+      setJob({job_id:created.job_id,state:created.state,progress:created.progress,message:created.message,timestamp:new Date().toISOString()});navigate("Experiments");
+    }catch(e){setApiError(e instanceof Error?e.message:String(e));}finally{setBusy(false);}
+  }
+  const onlineAction=<button className="secondary-button" onClick={()=>void refresh()}><Activity size={14}/> REFRESH DATA</button>;
+  const modelAction=<><label className="secondary-button upload-button"><UploadCloud size={14}/>{selectedFile?.name??"CHOOSE ONNX"}<input type="file" accept=".onnx" onChange={e=>{setSelectedFile(e.target.files?.[0]??null);setModel(null);}}/></label><button className="secondary-button" disabled={!selectedFile||busy} onClick={inspectModel}>{busy?"INSPECTING…":model?"INSPECTED ✓":"INSPECT MODEL"}</button></>;
+  const overview=<div className="page-stack"><Header eyebrow="WORKSPACE OVERVIEW" title={<>Audit <em>workspace.</em></>} description="Live status and completed reports from your local QCA service." action={onlineAction}/><div className="metrics-grid"><MetricCard label="API STATUS" value={apiOnline?"ONLINE":"OFFLINE"} unit="LOCAL" note={apiOnline?"Health check succeeded":"Start qca-api"} icon={<Activity size={14}/>} tone={apiOnline?"lime":"paper"}/><MetricCard label="AUDIT RUNS" value={String(runs.length)} unit="RUNS" note="Reports discovered on disk" icon={<Workflow size={14}/>}/><MetricCard label="PASSED" value={String(runs.filter(r=>r.status==="passed").length)} unit="RUNS" note="All configured gates passed" icon={<ShieldCheck size={14}/>} tone="lime"/><MetricCard label="FAILED" value={String(runs.filter(r=>r.status==="failed").length)} unit="RUNS" note="Review the gate failures" icon={<Gauge size={14}/>} tone="blue"/></div><div className="section-grid"><article className="workspace-panel"><div className="panel-title"><span>RECENT EXPERIMENTS</span><button onClick={()=>navigate("Experiments")}>VIEW ALL <ArrowRight size={12}/></button></div>{runs.length?runs.slice(0,8).map(r=><button className="run-row" key={r.run_id} onClick={()=>{setSelectedRun(r);void api.getRun(r.run_id).then(setSelectedRun);navigate("Experiments");}}><span><b>{r.run_id}</b><small>{r.created_at?new Date(r.created_at).toLocaleString():"Timestamp unavailable"}</small></span><strong className={r.status==="passed"?"pass":r.status==="failed"?"fail":"neutral"}>{r.status.toUpperCase()}</strong></button>):<Empty title="No audit reports yet" text="Inspect an ONNX model, validate a dataset and run an audit." action={()=>navigate("Model explorer")}/>}</article><article className="workspace-panel"><div className="panel-title"><span>QUICK START</span></div><div className="quick-step"><b>01 / MODEL</b><span>Upload an image-classification ONNX model.</span></div><div className="quick-step"><b>02 / DATA</b><span>Validate non-overlapping calibration and evaluation splits.</span></div><div className="quick-step"><b>03 / AUDIT</b><span>Run static PTQ and inspect measured quality gates.</span></div><button className="primary-button" onClick={()=>navigate("Model explorer")}>OPEN MODEL EXPLORER <ArrowRight size={12}/></button></article></div></div>;
+  const datasets=<div className="page-stack"><Header eyebrow="DATA MANAGEMENT" title={<>Dataset <em>registry.</em></>} description="Check manifest structure and split coverage before uploading image data."/><article className="workspace-panel"><div className="panel-title"><span>MANIFEST VALIDATOR</span><small>LOCAL STRUCTURAL CHECK</small></div><label className="dropzone"><UploadCloud size={23}/><b>{manifestFile?.name??"Choose manifest JSON"}</b><small>Paths are relative to the ZIP root.</small><input type="file" accept=".json,application/json" onChange={e=>{const f=e.target.files?.[0];if(f)void validateManifest(f);}}/></label>{manifestError&&<div className="api-alert">{manifestError}</div>}{manifestStats&&<><div className="metrics-grid compact-grid">{Object.entries({TOTAL:manifestStats.total,CALIBRATION:manifestStats.calibration,VALIDATION:manifestStats.validation,TEST:manifestStats.test,LABELLED:manifestStats.labelled}).map(([k,v])=><div className="mini-stat" key={k}><small>{k}</small><b>{v}</b></div>)}</div><div className="table-wrap"><table><thead><tr><th>SAMPLE</th><th>IMAGE PATH</th><th>SPLIT</th><th>LABEL</th></tr></thead><tbody>{manifestRows.slice(0,50).map(s=><tr key={s.sample_id}><td>{s.sample_id}</td><td>{s.path}</td><td>{s.split}</td><td>{s.label??"—"}</td></tr>)}</tbody></table></div><p className="muted-copy">Showing up to 50 of {manifestStats.total}. This does not check that image files exist inside the selected archive; server-side manifest audit does that on submission.</p></>}</article><article className="workspace-panel"><div className="panel-title"><span>DATASET ARCHIVE</span></div><label className="dropzone compact-drop"><Database size={20}/><b>{archive?.name??"Choose dataset ZIP"}</b><small>{archive?`${(archive.size/1048576).toFixed(1)} MB selected`:"ZIP must contain all manifest-relative files."}<input type="file" accept=".zip,application/zip" onChange={e=>setArchive(e.target.files?.[0]??null)}/></small></label><div className="button-row"><button className="secondary-button" disabled={!manifestStats||!archive} onClick={()=>navigate("Model explorer")}>USE DATASET FOR AUDIT <ArrowRight size={12}/></button></div></article></div>;
+  const experiments=<div className="page-stack"><Header eyebrow="RUN CONTROL" title={<>Experiment <em>history.</em></>} description="Follow audit progress, inspect reports and review gate outcomes." action={onlineAction}/>{job&&<article className="workspace-panel active-job"><div className="panel-title"><span>JOB {job.job_id.slice(0,8)} · {job.state.toUpperCase()}</span><strong>{job.progress??0}%</strong></div><div className="progress-track"><i style={{width:`${job.progress??0}%`}}/></div><p>{job.message}</p>{job.error&&<div className="api-alert">{job.error}</div>}{job.run_id&&<span>Run ID: {job.run_id}</span>}</article>}<div className="section-grid"><article className="workspace-panel"><div className="panel-title"><span>COMPLETED REPORTS</span><small>{runs.length} FOUND</small></div>{runs.length?runs.map(r=><button className={selectedRun?.run_id===r.run_id?"run-row selected":"run-row"} key={r.run_id} onClick={()=>{void api.getRun(r.run_id).then(setSelectedRun).catch(e=>setApiError(String(e)));}}><span><b>{r.run_id}</b><small>{r.created_at?new Date(r.created_at).toLocaleString():""}</small></span><strong className={r.status==="passed"?"pass":r.status==="failed"?"fail":"neutral"}>{r.status.toUpperCase()}</strong></button>):<Empty title="No completed experiments" text="Start an audit in Model Explorer. Completed reports appear here." action={()=>navigate("Model explorer")}/>}</article><article className="workspace-panel"><div className="panel-title"><span>REPORT DETAILS</span>{selectedRun&&<span><a href={api.reportUrl(selectedRun.run_id,"json")}>JSON ↗</a> · <a href={api.reportUrl(selectedRun.run_id,"html")}>HTML ↗</a></span>}</div>{selectedRun?<><div className="report-status">{selectedRun.status.toUpperCase()} · {selectedRun.run_id}</div><div className="report-metrics">{["fp32_top1_accuracy","int8_top1_accuracy","accuracy_drop","fp32_p95_latency","int8_p95_latency","speedup","model_size_reduction"].map(k=><div key={k}><small>{k.replaceAll("_"," ")}</small><b>{metric(selectedRun,k,3)} <i>{selectedRun.metrics[k]?.unit??""}</i></b></div>)}</div><div className="gate-list">{selectedRun.gates?.map(g=><div key={g.name}><span>{g.name}<small>{g.explanation}</small></span><b className={g.passed?"pass":"fail"}>{g.passed?"PASS":"FAIL"}</b></div>)}</div></>:<Empty title="Select a report" text="Choose a run to display measured results and configured quality gates."/>}</article></div></div>;
+  const benchmarks=<div className="page-stack"><Header eyebrow="PERFORMANCE ANALYSIS" title={<>Benchmark <em>results.</em></>} description="Measured FP32 and INT8 performance from actual audit reports." action={onlineAction}/>{runs.length?(()=>{const r=selectedRun??runs[0];return <><div className="metrics-grid">{["fp32_p95_latency","int8_p95_latency","speedup","model_size_reduction"].map(k=><MetricCard key={k} label={k.replaceAll("_"," ").toUpperCase()} value={metric(r,k,3)} unit={r.metrics[k]?.unit??""} note={`Measured · ${r.run_id.slice(0,12)}`} icon={<Gauge size={14}/>}/>)}</div><article className="workspace-panel"><div className="panel-title"><span>RUN COMPARISON</span><small>MEASURED REPORT DATA</small></div><select className="dark-select" value={r.run_id} onChange={e=>{const item=runs.find(x=>x.run_id===e.target.value);if(item){setSelectedRun(item);void api.getRun(item.run_id).then(setSelectedRun);}}}>{runs.map(x=><option key={x.run_id} value={x.run_id}>{x.run_id} · {x.status}</option>)}</select><div className="bar-comparison">{["fp32_p95_latency","int8_p95_latency","fp32_top1_accuracy","int8_top1_accuracy"].map(k=>{const v=r.metrics[k]?.value;const all=["fp32_p95_latency","int8_p95_latency","fp32_top1_accuracy","int8_top1_accuracy"].map(key=>r.metrics[key]?.value??0);const max=Math.max(...all,1);return <div key={k}><span>{k.replaceAll("_"," ")}</span><div><i style={{width:`${typeof v==="number"?Math.max(0,Math.min(100,v/max*100)):0}%`}}/></div><b>{metric(r,k,4)}</b></div>;})}</div><p className="muted-copy">Latency is specific to the recorded provider and host. It is not a target-device or real-time guarantee.</p></article></>;})():<article className="workspace-panel"><Empty title="No benchmark data yet" text="Run an audit first. Charts are populated only from saved audit metrics." action={()=>navigate("Model explorer")}/></article>}</div>;
+  const modelExplorer=<div className="page-stack"><Header eyebrow="MODEL INTAKE" title={<>Model <em>anatomy.</em></>} description="Inspect an ONNX classification model and run a reproducible static INT8 audit." action={modelAction}/>{model&&<div className="metrics-grid"><MetricCard label="MODEL SIZE" value={(model.model_size_bytes/1048576).toFixed(2)} unit="MB" note={model.filename} icon={<Database size={14}/>}/><MetricCard label="GRAPH NODES" value={String(model.node_count)} unit="OPS" note={`${Object.keys(model.operator_counts).length} operator types`} icon={<Workflow size={14}/>}/><MetricCard label="OPSET" value={String(model.opsets["ai.onnx"]??"—")} unit="ONNX" note={`IR ${model.ir_version}`} icon={<FileCode2 size={14}/>}/><MetricCard label="SHA256" value={model.model_sha256.slice(0,8)} unit="HASH" note="Inspected model fingerprint" icon={<ShieldCheck size={14}/>} tone="lime"/></div>}<article className="workspace-panel"><div className="panel-title"><span>MODEL METADATA</span><small>{model?"ONNX CHECKER PASSED":"AWAITING FILE"}</small></div>{model?<><div className="model-summary"><b>{model.graph_name||model.filename}</b><span>{model.inputs.length} input(s) · {model.outputs.length} output(s) · {model.node_count} nodes</span></div><div className="table-wrap"><table><thead><tr><th>OPERATOR</th><th>COUNT</th></tr></thead><tbody>{Object.entries(model.operator_counts).sort((a,b)=>b[1]-a[1]).map(([op,n])=><tr key={op}><td>{op}</td><td>{n}</td></tr>)}</tbody></table></div><div className="port-grid">{[...model.inputs.map(p=>({...p,kind:"INPUT"})),...model.outputs.map(p=>({...p,kind:"OUTPUT"}))].map(p=><div key={p.kind+p.name}><small>{p.kind}</small><b>{p.name}</b><span>{p.element_type} · [{p.shape.join(", ")}]</span></div>)}</div></>:<Empty title="No model inspected" text="Choose an ONNX file and click Inspect Model."/>}</article><article className="workspace-panel"><div className="panel-title"><span>DATASET + QUANTIZATION CONFIG</span><small>CLASSIFICATION · CPU EXECUTION PROVIDER</small></div><div className="field-grid"><label>MANIFEST<input className="dark-input" value={manifestFile?.name??"No manifest selected"} readOnly/></label><label>DATASET ZIP<input className="dark-input" value={archive?.name??"No archive selected"} readOnly/></label><label>CALIBRATION SAMPLES<input className="dark-input" value="256 · default" readOnly/></label><label>QUANTIZATION<input className="dark-input" value="QDQ · MinMax · INT8" readOnly/></label></div><div className="button-row"><button className="secondary-button" onClick={()=>navigate("Datasets")}>VALIDATE DATASET</button><button className="primary-button" disabled={!model||!manifestFile||!archive||!manifestStats||!!manifestError||busy} onClick={()=>void startAudit()}><Sparkles size={14}/> START REAL AUDIT <ArrowRight size={12}/></button></div>{manifestError&&<div className="api-alert">{manifestError}</div>}</article>{model&&<article className="workspace-panel"><div className="panel-title"><span>OPERATOR INVENTORY</span><small>MODEL-DERIVED</small></div><div className="bar-comparison">{Object.entries(model.operator_counts).sort((a,b)=>b[1]-a[1]).slice(0,16).map(([op,n])=><div key={op}><span>{op}</span><div><i style={{width:`${n/Math.max(...Object.values(model.operator_counts),1)*100}%`}}/></div><b>{n}</b></div>)}</div><p className="muted-copy">This is validated graph-level operator inventory, not a topological tensor-flow graph. Intermediate tensor shapes and quantization parameters are not yet inferred.</p></article>}</div>;
+  return <div className="app-shell"><aside className={`sidebar ${sidebarOpen?"":"collapsed"}`}><div className="brand-lockup"><div className="brand-mark"><Atom size={19}/></div><div><b>QCA<span>/</span></b><small>EXPERIMENTAL LAB</small></div></div><button className="workspace-switch"><span className="workspace-dot"/><span><b>Edge Intelligence</b><small>PERSONAL WORKSPACE</small></span><ChevronDown size={13}/></button><div className="side-label">LABORATORY</div><nav>{navItems.map(({icon:Icon,label,count})=><button key={label} className={page===label?"nav-item active":"nav-item"} onClick={()=>navigate(label)}><Icon size={16}/><span>{label}</span>{count&&<small>{count}</small>}</button>)}</nav><div className="side-label models-label">MODEL REGISTRY <button aria-label="Add model" onClick={()=>navigate("Model explorer")}><Plus size={13}/></button></div>{model?<div className="model-item selected"><div className="model-icon"><Cpu size={15}/></div><span><b>{model.filename}</b><small>ONNX · {(model.model_size_bytes/1048576).toFixed(1)} MB</small></span><i/></div>:<div className="model-item dimmed"><div className="model-icon"><Braces size={15}/></div><span><b>No model loaded</b><small>UPLOAD TO REGISTER</small></span></div>}<div className="sidebar-bottom"><div className="compute-card"><div><span>COMPUTE STATUS</span><i className="status-dot" style={{background:apiOnline?"var(--signal)":"#c87878"}}/></div><b>{apiOnline?"LOCAL / CONNECTED":"LOCAL / OFFLINE"}</b><small>{apiOnline?"QCA API healthy":"Start qca-api locally"}</small></div><button className="nav-item" onClick={()=>setApiError("Configure QCA_API_HOST, QCA_API_PORT and QCA_DATA_DIR in the backend environment.")}><Settings2 size={16}/><span>Settings</span></button><button className="user-profile"><div>Q</div><span><b>Research workspace</b><small>Local session</small></span><MoreHorizontal size={16}/></button></div></aside><main className="main-area"><header className="topbar"><div className="breadcrumbs"><button className="icon-button mobile-menu" onClick={()=>setSidebarOpen(!sidebarOpen)}><Menu size={16}/></button><span>WORKSPACE</span><i>/</i><b>{page.toUpperCase()}</b></div><div className="topbar-actions"><div className="runtime-pill"><span/> ONNX RUNTIME <b>CPU</b></div><button className="icon-button" onClick={()=>void refresh()}><Bell size={15}/></button><button className="avatar">Q</button></div></header><div className="content">{apiError&&<div className="api-alert" role="alert">{apiError}</div>}{page==="Overview"?overview:page==="Datasets"?datasets:page==="Experiments"?experiments:page==="Benchmarks"?benchmarks:modelExplorer}<footer className="page-footer"><span>QCA LABORATORY <b>0.2.0</b></span><span>SCIENTIFIC VISUALIZATION / LOCAL ENGINE</span><a href="https://github.com/darshan-stack/Quantization-Calibration-Audit" target="_blank" rel="noreferrer">SOURCE <ArrowRight size={11}/></a></footer></div></main></div>;
+}
 export default App;
