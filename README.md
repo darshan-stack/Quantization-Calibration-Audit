@@ -84,7 +84,7 @@ qca --help
 qca inspect-model path/to/model.onnx
 ```
 
-The ONNX dependency is optional. Install the ONNX extra to use inspect-model.
+The ONNX dependency is optional. Install the ONNX extra for model intake, quantization, evaluation and audit.
 
 ## Engineering principles
 
