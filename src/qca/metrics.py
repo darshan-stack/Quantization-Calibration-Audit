@@ -67,7 +67,9 @@ def wilson_interval(successes: int, total: int, confidence: float = 0.95) -> tup
     denominator = 1.0 + z2 / total
     center = (p + z2 / (2.0 * total)) / denominator
     margin = z * math.sqrt((p * (1.0 - p) / total) + z2 / (4.0 * total * total)) / denominator
-    return max(0.0, center - margin), min(1.0, center + margin)
+    lower = max(0.0, center - margin)
+    upper = min(1.0, center + margin)
+    return min(lower, p), max(upper, p)
 
 
 def exact_mcnemar_pvalue(fp32_only_correct: int, int8_only_correct: int) -> float:
