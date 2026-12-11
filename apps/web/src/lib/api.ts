@@ -16,6 +16,9 @@ export interface QcaJobEvent {
   message: string;
   timestamp: string;
   artifact?: string;
+  run_id?: string;
+  report_json?: string;
+  report_html?: string;
 }
 
 export interface QcaJob {
