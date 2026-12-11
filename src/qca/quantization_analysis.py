@@ -123,9 +123,6 @@ def analyze_quantization_graph(
             break
 
     quantized_initializers = {item.name: item for item in quantized.graph.initializer}
-    producer_by_tensor = {
-        output: node for node in quantized.graph.node for output in node.output if output
-    }
     consumer_by_tensor: dict[str, list[Any]] = defaultdict(list)
     for node in quantized.graph.node:
         for input_name in node.input:
