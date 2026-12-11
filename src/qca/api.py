@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import threading
+import tempfile
 import uuid
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -20,6 +21,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict
 
 from qca.config import AuditConfig
+from qca.datasets import DatasetManifest, audit_manifest
 from qca.onnx_intake import inspect_onnx_model
 from qca.pipeline import run_audit
 
@@ -128,6 +130,7 @@ def _safe_extract_zip(archive_path: Path, destination: Path) -> None:
             raise ValueError("Dataset archive contains too many entries")
         if sum(x.file_size for x in entries) > MAX_ARCHIVE_UNPACKED_BYTES:
             raise ValueError("Dataset archive expands beyond configured size limit")
+        seen_names: set[str] = set()
         for entry in entries:
             if entry.flag_bits & 1:
                 raise ValueError("Encrypted ZIP entries are not supported")
@@ -140,8 +143,15 @@ def _safe_extract_zip(archive_path: Path, destination: Path) -> None:
                 or any(p in {"", ".", ".."} for p in member.parts)
             ):
                 raise ValueError(f"Unsafe dataset archive path: {name!r}")
+            normalized_name = member.as_posix().rstrip("/")
+            if normalized_name in seen_names:
+                raise ValueError(f"Duplicate ZIP member path: {normalized_name}")
+            seen_names.add(normalized_name)
             if (entry.external_attr >> 16) & 0o170000 == 0o120000:
                 raise ValueError("Symbolic links are not allowed")
+            file_type = (entry.external_attr >> 16) & 0o170000
+            if file_type not in {0, 0o100000, 0o040000}:
+                raise ValueError(f"Unsupported ZIP entry type: {normalized_name}")
             target = (destination / Path(*member.parts)).resolve()
             try:
                 target.relative_to(root)
@@ -153,6 +163,81 @@ def _safe_extract_zip(archive_path: Path, destination: Path) -> None:
             target.parent.mkdir(parents=True, exist_ok=True)
             with archive.open(entry) as src, target.open("wb") as dst:
                 shutil.copyfileobj(src, dst)
+
+
+
+def _validate_extracted_dataset(manifest_bytes: bytes, dataset_root: Path) -> dict[str, Any]:
+    """Validate manifest semantics, archive coverage and decodability of every sample."""
+    try:
+        raw = json.loads(manifest_bytes)
+        manifest = DatasetManifest.model_validate(raw)
+    except Exception as exc:
+        raise ValueError(f"Invalid dataset manifest: {exc}") from exc
+    summary = audit_manifest(manifest, dataset_root)
+    referenced: set[str] = set()
+    corrupt: list[str] = []
+    unsupported: list[str] = []
+    from PIL import Image
+
+    for sample in manifest.samples:
+        relative = PurePosixPath(sample.path)
+        if relative.is_absolute() or "\\" in sample.path or any(
+            part in {"", ".", ".."} for part in relative.parts
+        ):
+            raise ValueError(f"Unsafe sample path: {sample.path}")
+        normalized = relative.as_posix()
+        referenced.add(normalized)
+        image_path = dataset_root.joinpath(*relative.parts)
+        if image_path.suffix.lower() not in {
+            ".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"
+        }:
+            unsupported.append(sample.path)
+            continue
+        try:
+            with Image.open(image_path) as image:
+                image.verify()
+            with Image.open(image_path) as image:
+                image.convert("RGB").load()
+        except Exception:
+            corrupt.append(sample.path)
+    if unsupported:
+        raise ValueError(
+            "Unsupported image file extension(s): " + ", ".join(unsupported[:10])
+        )
+    if corrupt:
+        raise ValueError(
+            f"Corrupt or undecodable image(s) ({len(corrupt)}): " + ", ".join(corrupt[:10])
+        )
+    archive_files = {
+        path.relative_to(dataset_root).as_posix()
+        for path in dataset_root.rglob("*")
+        if path.is_file()
+    }
+    orphan_files = sorted(archive_files - referenced)
+    return {
+        **summary,
+        "referenced_files": len(referenced),
+        "archive_files": len(archive_files),
+        "orphan_file_count": len(orphan_files),
+        "orphan_files_preview": orphan_files[:25],
+        "image_validation": "passed",
+        "validated_images": len(manifest.samples),
+        "warnings": (
+            [f"{len(orphan_files)} archive file(s) are not referenced by the manifest."]
+            if orphan_files
+            else []
+        ),
+    }
+
+
+def _validate_dataset_archive(manifest_bytes: bytes, archive_bytes: bytes) -> dict[str, Any]:
+    with tempfile.TemporaryDirectory(prefix="qca-dataset-check-") as temporary:
+        root = Path(temporary)
+        archive_path = root / "dataset.zip"
+        dataset_root = root / "dataset"
+        archive_path.write_bytes(archive_bytes)
+        _safe_extract_zip(archive_path, dataset_root)
+        return _validate_extracted_dataset(manifest_bytes, dataset_root)
 
 
 def _discover_runs() -> dict[str, Path]:
@@ -192,6 +277,24 @@ def _load_report(run_id: str) -> dict[str, Any]:
 @app.get("/api/health")
 def health() -> dict[str, Any]:
     return {"status": "ok", "service": "qca-api", "version": APP_VERSION}
+
+
+@app.post("/api/datasets/validate")
+async def validate_dataset(
+    manifest: Annotated[UploadFile, File()],
+    dataset_archive: Annotated[UploadFile, File()],
+) -> dict[str, Any]:
+    """Preflight a manifest and its ZIP bundle without creating an audit job."""
+    if not manifest.filename or Path(manifest.filename).suffix.lower() != ".json":
+        raise HTTPException(status_code=400, detail="Manifest must be JSON")
+    if not dataset_archive.filename or Path(dataset_archive.filename).suffix.lower() != ".zip":
+        raise HTTPException(status_code=400, detail="Dataset must be ZIP")
+    manifest_bytes = await _read_upload(manifest, MAX_MANIFEST_BYTES)
+    archive_bytes = await _read_upload(dataset_archive, MAX_ARCHIVE_BYTES)
+    try:
+        return _validate_dataset_archive(manifest_bytes, archive_bytes)
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Dataset validation failed: {exc}") from exc
 
 
 @app.post("/api/models/inspect")
@@ -388,9 +491,18 @@ async def create_job(
     archive.write_bytes(archive_bytes)
     try:
         _safe_extract_zip(archive, folder / "dataset")
+        dataset_summary = _validate_extracted_dataset(
+            manifest_bytes, folder / "dataset"
+        )
+        if not dataset_summary["split_counts"].get("calibration"):
+            raise ValueError("Manifest must contain calibration samples")
+        if not dataset_summary["split_counts"].get("validation") and not dataset_summary[
+            "split_counts"
+        ].get("test"):
+            raise ValueError("Manifest must contain validation or test samples")
     except Exception as exc:
         shutil.rmtree(folder, ignore_errors=True)
-        raise HTTPException(status_code=422, detail=f"Invalid dataset archive: {exc}") from exc
+        raise HTTPException(status_code=422, detail=f"Invalid dataset bundle: {exc}") from exc
     archive.unlink(missing_ok=True)
     job = JobRecord(job_id, folder)
     with LOCK:
