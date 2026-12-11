@@ -76,6 +76,7 @@ def evaluate_classifier(
     correct = 0
     invocation_latencies_ms: list[float] = []
     per_class: dict[str, dict[str, int]] = {}
+    slice_buckets: dict[str, dict[str, int]] = {}
     sample_ids: list[str] = []
     for record in records:
         image_path = (root / record.path).resolve(strict=True)
@@ -137,11 +138,26 @@ def evaluate_classifier(
         bucket = per_class.setdefault(expected, {"correct": 0, "total": 0})
         bucket["correct"] += int(is_correct)
         bucket["total"] += 1
+        for slice_name, slice_value in record.slices.items():
+            slice_key = f"{slice_name}={slice_value}"
+            slice_bucket = slice_buckets.setdefault(
+                slice_key, {"correct": 0, "total": 0}
+            )
+            slice_bucket["correct"] += int(is_correct)
+            slice_bucket["total"] += 1
         sample_ids.append(record.sample_id)
 
     class_accuracy = {
         label: values["correct"] / values["total"]
         for label, values in sorted(per_class.items())
+    }
+    slice_accuracy = {
+        name: {
+            "accuracy": values["correct"] / values["total"],
+            "correct": values["correct"],
+            "count": values["total"],
+        }
+        for name, values in sorted(slice_buckets.items())
     }
     summary = latency_summary(invocation_latencies_ms)
     return {
@@ -154,6 +170,7 @@ def evaluate_classifier(
         "sample_count": len(records),
         "top1_accuracy": correct / len(records),
         "class_accuracy": class_accuracy,
+        "slice_accuracy": slice_accuracy,
         "latency_ms": summary,
         "throughput_samples_per_second": (
             1000.0 / summary["mean_ms"] if summary["mean_ms"] > 0 else None
