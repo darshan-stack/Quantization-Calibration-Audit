@@ -32,11 +32,18 @@ def evaluate_classifier(
     warmup_runs: int = 5,
     benchmark_runs: int = 30,
 ) -> dict[str, Any]:
-    """Evaluate top-1 classification accuracy and per-sample inference latency."""
+    """Evaluate top-1 classification and report per-invocation latency distribution.
+
+    Every timed invocation is retained for percentile calculation. This avoids the
+    previous estimator that took one median per image and then calculated p95 over
+    those medians, which understated within-image runtime variation.
+    """
     if warmup_runs < 0 or benchmark_runs < 1:
         raise ValueError("warmup_runs must be >= 0 and benchmark_runs must be >= 1")
     model = Path(model_path).resolve(strict=True)
     root = Path(dataset_root).resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError(f"Dataset root is not a directory: {root}")
     records = [sample for sample in manifest.samples if sample.split == split]
     if not records:
         raise ValueError(f"No samples found for evaluation split {split!r}")
@@ -67,7 +74,7 @@ def evaluate_classifier(
         raise ValueError(f"Classifier evaluator requires one output; model has {len(outputs)}")
 
     correct = 0
-    latencies: list[float] = []
+    invocation_latencies_ms: list[float] = []
     per_class: dict[str, dict[str, int]] = {}
     sample_ids: list[str] = []
     for record in records:
@@ -76,6 +83,8 @@ def evaluate_classifier(
             image_path.relative_to(root)
         except ValueError as exc:
             raise ValueError(f"Evaluation sample escapes dataset root: {record.path}") from exc
+        if not image_path.is_file():
+            raise ValueError(f"Evaluation sample is not a file: {record.path}")
         tensor = preprocess_image(image_path, preprocessing)
         input_shape = inputs[preprocessing.input_name].shape
         model_shape = tuple(input_shape)
@@ -91,14 +100,16 @@ def evaluate_classifier(
 
         for _ in range(warmup_runs):
             session.run(None, {preprocessing.input_name: tensor})
-        sample_latencies: list[float] = []
+
         output: np.ndarray | None = None
         for _ in range(benchmark_runs):
             start = time.perf_counter()
             values = session.run(None, {preprocessing.input_name: tensor})
-            sample_latencies.append((time.perf_counter() - start) * 1000.0)
+            invocation_latencies_ms.append((time.perf_counter() - start) * 1000.0)
             output = np.asarray(values[0])
-        assert output is not None
+
+        if output is None:
+            raise RuntimeError("Inference produced no output")
         scores = output.reshape(-1)
         if scores.size < 2 or not np.isfinite(scores).all():
             raise ValueError(
@@ -113,13 +124,12 @@ def evaluate_classifier(
         bucket["correct"] += int(is_correct)
         bucket["total"] += 1
         sample_ids.append(record.sample_id)
-        latencies.append(float(np.median(sample_latencies)))
 
     class_accuracy = {
         label: values["correct"] / values["total"]
         for label, values in sorted(per_class.items())
     }
-    summary = latency_summary(latencies)
+    summary = latency_summary(invocation_latencies_ms)
     return {
         "model_sha256": _sha256(model),
         "model_size_bytes": model.stat().st_size,
@@ -136,9 +146,13 @@ def evaluate_classifier(
         ),
         "benchmark_runs_per_sample": benchmark_runs,
         "warmup_runs_per_sample": warmup_runs,
+        "latency_observations": len(invocation_latencies_ms),
+        "measurement_method": "All timed synchronous session.run invocations; preprocessing "
+        "and warmup are excluded; percentiles are over individual invocation durations.",
         "measurement_note": (
-            "Per-image synchronous wall-clock model-call latency; not a hard real-time, "
-            "power, or sensor-to-actuator measurement."
+            "Per-invocation model-call wall-clock latency on the selected ONNX Runtime "
+            "provider; excludes preprocessing and is not a hard real-time, power, or "
+            "sensor-to-actuator measurement."
         ),
     }
 
