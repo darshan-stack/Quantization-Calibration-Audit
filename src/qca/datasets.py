@@ -46,6 +46,8 @@ def audit_manifest(manifest: DatasetManifest, root: str | Path) -> dict:
 
     ids: set[str] = set()
     digest_splits: dict[str, set[str]] = defaultdict(set)
+    digest_samples: dict[str, list[dict[str, str]]] = defaultdict(list)
+    sample_paths: set[str] = set()
     split_counts: Counter[str] = Counter()
     class_counts: dict[str, Counter[str]] = defaultdict(Counter)
     slice_counts: dict[str, Counter[str]] = defaultdict(Counter)
@@ -55,16 +57,26 @@ def audit_manifest(manifest: DatasetManifest, root: str | Path) -> dict:
             raise ValueError(f"Duplicate sample_id: {sample.sample_id}")
         ids.add(sample.sample_id)
 
+        if "\\" in sample.path or "\\x00" in sample.path:
+            raise ValueError(
+                f"Sample path contains an invalid separator or null byte: {sample.path}"
+            )
         relative = Path(sample.path)
         if relative.is_absolute():
             raise ValueError(f"Sample path must be relative: {sample.path}")
+        normalized_path = relative.as_posix()
+        if normalized_path in sample_paths:
+            raise ValueError(f"Duplicate sample path referenced by manifest: {sample.path}")
+        sample_paths.add(normalized_path)
         candidate = (root_path / relative).resolve(strict=True)
         if not candidate.is_relative_to(root_path):
             raise ValueError(f"Sample path escapes dataset root: {sample.path}")
         if not candidate.is_file():
             raise ValueError(f"Sample path is not a file: {sample.path}")
 
-        digest_splits[sha256_file(candidate)].add(sample.split)
+        digest = sha256_file(candidate)
+        digest_splits[digest].add(sample.split)
+        digest_samples[digest].append({"sample_id": sample.sample_id, "split": sample.split})
         split_counts[sample.split] += 1
         if sample.label is not None:
             class_counts[sample.split][sample.label] += 1
@@ -77,6 +89,11 @@ def audit_manifest(manifest: DatasetManifest, root: str | Path) -> dict:
             f"Dataset leakage: {len(leaked)} identical file content(s) occur across splits"
         )
 
+    duplicate_content_groups = [
+        {"sha256": digest, "samples": samples}
+        for digest, samples in digest_samples.items()
+        if len(samples) > 1
+    ]
     return {
         "dataset_name": manifest.dataset_name,
         "total_samples": len(manifest.samples),
@@ -89,4 +106,8 @@ def audit_manifest(manifest: DatasetManifest, root: str | Path) -> dict:
         },
         "unique_sample_ids": len(ids),
         "cross_split_content_duplicates": 0,
+        "duplicate_content_groups": duplicate_content_groups,
+        "duplicate_content_sample_count": sum(
+            len(group["samples"]) for group in duplicate_content_groups
+        ),
     }
