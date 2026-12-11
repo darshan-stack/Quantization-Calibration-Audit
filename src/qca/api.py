@@ -16,20 +16,22 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import yaml
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 from qca.config import AuditConfig
 from qca.onnx_intake import inspect_onnx_model
 from qca.pipeline import run_audit
 
 APP_VERSION = "0.1.0"
-DATA_ROOT = Path(os.environ.get("QCA_DATA_DIR", Path.home() / ".local" / "share" / "qca")).expanduser()
+DATA_ROOT = Path(
+    os.environ.get("QCA_DATA_DIR", Path.home() / ".local" / "share" / "qca")
+).expanduser()
 MAX_MODEL_BYTES = 1024 * 1024 * 1024
 MAX_MANIFEST_BYTES = 32 * 1024 * 1024
 MAX_ARCHIVE_BYTES = 4 * 1024 * 1024 * 1024
@@ -51,7 +53,10 @@ app.add_middleware(
 class JobSnapshot(BaseModel):
     model_config = ConfigDict(extra="forbid")
     job_id: str
-    state: Literal["queued", "validating", "calibrating", "quantizing", "evaluating", "reporting", "completed", "failed"]
+    state: Literal[
+        "queued", "validating", "calibrating", "quantizing", "evaluating",
+        "reporting", "completed", "failed",
+    ]
     progress: int
     created_at: str
     updated_at: str
@@ -182,7 +187,7 @@ def health() -> dict[str, Any]:
 
 
 @app.post("/api/models/inspect")
-async def inspect_model(file: UploadFile = File(...)) -> dict[str, Any]:
+async def inspect_model(file: Annotated[UploadFile, File()]) -> dict[str, Any]:
     if not file.filename or Path(file.filename).suffix.lower() != ".onnx":
         raise HTTPException(status_code=400, detail="Upload a .onnx model")
     payload = await _read_upload(file, MAX_MODEL_BYTES)
@@ -205,15 +210,18 @@ async def inspect_model(file: UploadFile = File(...)) -> dict[str, Any]:
 
 @app.post("/api/jobs", status_code=202)
 async def create_job(
-    model_id: str = Form(...),
-    manifest: UploadFile = File(...),
-    dataset_archive: UploadFile = File(...),
-    config_json: str = Form(...),
+    model_id: Annotated[str, Form()],
+    manifest: Annotated[UploadFile, File()],
+    dataset_archive: Annotated[UploadFile, File()],
+    config_json: Annotated[str, Form()],
 ) -> dict[str, Any]:
     with LOCK:
         model = MODELS.get(model_id)
     if model is None:
-        raise HTTPException(status_code=404, detail="Inspect/upload the model before starting an audit")
+        raise HTTPException(
+            status_code=404,
+            detail="Inspect/upload the model before starting an audit",
+        )
     if not manifest.filename or Path(manifest.filename).suffix.lower() != ".json":
         raise HTTPException(status_code=400, detail="Manifest must be a JSON file")
     if not dataset_archive.filename or Path(dataset_archive.filename).suffix.lower() != ".zip":
@@ -257,7 +265,12 @@ async def create_job(
 @app.get("/api/jobs")
 def list_jobs() -> list[dict[str, Any]]:
     with LOCK:
-        return [job.snapshot.model_dump() for job in sorted(JOBS.values(), key=lambda item: item.snapshot.created_at, reverse=True)]
+        ordered = sorted(
+            JOBS.values(),
+            key=lambda item: item.snapshot.created_at,
+            reverse=True,
+        )
+        return [job.snapshot.model_dump() for job in ordered]
 
 
 @app.get("/api/jobs/{job_id}")
@@ -291,7 +304,11 @@ async def job_events(job_id: str) -> StreamingResponse:
                 yield ": keep-alive\n\n"
             await asyncio.sleep(1)
 
-    return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.get("/api/runs/{run_id}")
@@ -312,7 +329,11 @@ def download_json_report(run_id: str) -> FileResponse:
         directory = RUNS.get(run_id)
     if directory is None or not (directory / "audit.json").is_file():
         raise HTTPException(status_code=404, detail="Run report not found")
-    return FileResponse(directory / "audit.json", filename=f"qca-{run_id}-audit.json", media_type="application/json")
+    return FileResponse(
+        directory / "audit.json",
+        filename=f"qca-{run_id}-audit.json",
+        media_type="application/json",
+    )
 
 
 @app.get("/api/runs/{run_id}/report.html")
@@ -321,11 +342,20 @@ def download_html_report(run_id: str) -> FileResponse:
         directory = RUNS.get(run_id)
     if directory is None or not (directory / "audit.html").is_file():
         raise HTTPException(status_code=404, detail="HTML report not found")
-    return FileResponse(directory / "audit.html", filename=f"qca-{run_id}-audit.html", media_type="text/html")
+    return FileResponse(
+        directory / "audit.html",
+        filename=f"qca-{run_id}-audit.html",
+        media_type="text/html",
+    )
 
 
 def serve() -> None:
     """Run the local QCA API with Uvicorn."""
     import uvicorn
 
-    uvicorn.run("qca.api:app", host=os.environ.get("QCA_API_HOST", "127.0.0.1"), port=int(os.environ.get("QCA_API_PORT", "8000")), reload=False)
+    uvicorn.run(
+        "qca.api:app",
+        host=os.environ.get("QCA_API_HOST", "127.0.0.1"),
+        port=int(os.environ.get("QCA_API_PORT", "8000")),
+        reload=False,
+    )
