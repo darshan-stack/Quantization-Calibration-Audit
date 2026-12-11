@@ -31,4 +31,4 @@ jobs:
       - name: Tests
         env:
           PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
-        run: pytest --cov=qca --cov-report=term-missing
+        run: pytest -p pytest_cov.plugin --cov=qca --cov-report=term-missing
