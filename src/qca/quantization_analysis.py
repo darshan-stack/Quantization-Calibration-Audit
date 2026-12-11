@@ -107,20 +107,21 @@ def analyze_quantization_graph(
             source_weight_names.add(node.input[1])
 
     weight_distributions: list[dict[str, Any]] = []
+    weight_distributions_truncated = False
     for name in sorted(source_weight_names):
         tensor = source_initializers[name]
         array = _array(tensor, numpy_helper)
-        if array is None or array.dtype.kind not in "fiu":
+        if array is None or array.dtype.kind != "f":
             continue
-        if array.dtype.kind == "f":
-            weight_distributions.append({
-                "tensor": name,
-                "shape": list(array.shape),
-                "dtype": str(array.dtype),
-                "distribution": _distribution(array),
-            })
         if len(weight_distributions) >= max_weight_tensors:
+            weight_distributions_truncated = True
             break
+        weight_distributions.append({
+            "tensor": name,
+            "shape": list(array.shape),
+            "dtype": str(array.dtype),
+            "distribution": _distribution(array),
+        })
 
     quantized_initializers = {item.name: item for item in quantized.graph.initializer}
     consumer_by_tensor: dict[str, list[Any]] = defaultdict(list)
@@ -197,7 +198,6 @@ def analyze_quantization_graph(
         else:
             unquantized_compute_counts[node.op_type] += 1
 
-    source_float_weight_count = len(weight_distributions)
     return {
         "schema_version": "1.0",
         "source_model_sha256": _sha256(source_model),
@@ -225,10 +225,9 @@ def analyze_quantization_graph(
             )),
         },
         "source_weight_distributions": weight_distributions,
-        "source_weight_tensor_count": source_float_weight_count,
+        "source_weight_tensor_count": len(weight_distributions),
         "source_weight_tensor_limit": max_weight_tensors,
-        "source_weight_tensor_truncated": len(source_weight_names) > len(weight_distributions)
-        and len(weight_distributions) >= max_weight_tensors,
+        "source_weight_tensor_truncated": weight_distributions_truncated,
         "quantized_weight_tensor_count": len(quantized_weight_tensors),
         "qdq_parameters": qdq_parameters,
         "interpretation": [
