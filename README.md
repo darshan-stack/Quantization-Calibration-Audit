@@ -86,6 +86,45 @@ qca inspect-model path/to/model.onnx
 
 The ONNX dependency is optional. Install the ONNX extra for model intake, quantization, evaluation and audit.
 
+## Run a complete audit
+
+Create a YAML file using [configs/audit.example.yaml](configs/audit.example.yaml) as a template.
+Paths in the configuration are resolved relative to the YAML file. Provide:
+
+- A validated FP32 ONNX model.
+- A JSON dataset manifest and dataset root.
+- `calibration` records for PTQ and separate `validation` or `test` records for evaluation.
+- The exact model input name, dimensions, layout, color order and normalization.
+
+Example manifest:
+
+```json
+{
+  "dataset_name": "demo-classifier",
+  "samples": [
+    {"sample_id": "cal-0001", "path": "images/a.png", "split": "calibration"},
+    {"sample_id": "val-0001", "path": "images/b.png", "split": "validation", "label": "0"}
+  ]
+}
+```
+
+For a real classification dataset, every evaluation record must have an integer class-index
+label represented as a string (for example `"0"`, `"1"`). The model's output argmax is
+compared with that label. Ensure the label mapping matches the model training/export
+contract.
+
+Run:
+
+```bash
+qca validate-config configs/audit.yaml
+qca inspect-model path/to/model.onnx
+qca audit configs/audit.yaml
+```
+
+Each run creates an immutable directory containing `model.int8.onnx`, `audit.json`,
+`audit.html`, and `config.snapshot.yaml`. The CLI exits non-zero on an execution error;
+a completed audit records `passed` or `failed` according to configured gates.
+
 ## Engineering principles
 
 1. No data leakage: calibration, validation, and test splits are distinct.
