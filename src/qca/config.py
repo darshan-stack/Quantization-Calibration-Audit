@@ -16,6 +16,8 @@ class AuditConfig(BaseModel):
     max_accuracy_drop_pp: float = Field(default=1.0, ge=0.0)
     warmup_runs: int = Field(default=10, ge=0)
     benchmark_runs: int = Field(default=100, ge=1)
+    intra_op_num_threads: int = Field(default=0, ge=0)
+    inter_op_num_threads: int = Field(default=0, ge=0)
     calibration_samples: int = Field(default=256, ge=1)
     quant_format: str = "QDQ"
     activation_type: str = "QUInt8"
