@@ -17,7 +17,8 @@ def _write_model(path):
     node = helper.make_node("Gemm", ["features", "weight", "bias"], ["scores"])
     graph = helper.make_graph([node], "tiny-classifier", [x], [y], [weight, bias])
     model = helper.make_model(
-        graph, producer_name="qca-tests",
+        graph,
+        producer_name="qca-tests",
         opset_imports=[helper.make_opsetid("", 13)],
     )
     onnx.save(model, path)

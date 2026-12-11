@@ -1,4 +1,5 @@
 """Small, dependency-light metric primitives."""
+
 from __future__ import annotations
 
 import math

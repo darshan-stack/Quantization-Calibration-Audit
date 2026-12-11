@@ -1,4 +1,5 @@
 """Paired image-classification evaluation and runtime benchmarking."""
+
 from __future__ import annotations
 
 import hashlib
@@ -62,14 +63,11 @@ def evaluate_classifier(
     session_options = ort.SessionOptions()
     session_options.intra_op_num_threads = intra_op_num_threads
     session_options.inter_op_num_threads = inter_op_num_threads
-    session = ort.InferenceSession(
-        str(model), sess_options=session_options, providers=[provider]
-    )
+    session = ort.InferenceSession(str(model), sess_options=session_options, providers=[provider])
     providers_used = session.get_providers()
     if not providers_used or providers_used[0] != provider:
         raise RuntimeError(
-            f"Requested provider {provider!r} was not selected; active providers: "
-            f"{providers_used}"
+            f"Requested provider {provider!r} was not selected; active providers: {providers_used}"
         )
 
     inputs = {item.name: item for item in session.get_inputs()}
@@ -151,16 +149,13 @@ def evaluate_classifier(
         bucket["total"] += 1
         for slice_name, slice_value in record.slices.items():
             slice_key = f"{slice_name}={slice_value}"
-            slice_bucket = slice_buckets.setdefault(
-                slice_key, {"correct": 0, "total": 0}
-            )
+            slice_bucket = slice_buckets.setdefault(slice_key, {"correct": 0, "total": 0})
             slice_bucket["correct"] += int(is_correct)
             slice_bucket["total"] += 1
         sample_ids.append(record.sample_id)
 
     class_accuracy = {
-        label: values["correct"] / values["total"]
-        for label, values in sorted(per_class.items())
+        label: values["correct"] / values["total"] for label, values in sorted(per_class.items())
     }
     slice_accuracy = {
         name: {
@@ -206,9 +201,7 @@ def evaluate_classifier(
     }
 
 
-def compare_evaluations(
-    reference: dict[str, Any], candidate: dict[str, Any]
-) -> dict[str, Any]:
+def compare_evaluations(reference: dict[str, Any], candidate: dict[str, Any]) -> dict[str, Any]:
     """Calculate metrics only when the exact evaluation records are aligned."""
     if reference["split"] != candidate["split"]:
         raise ValueError("Reference and candidate must use the same evaluation split")
@@ -241,6 +234,7 @@ def compare_evaluations(
         "speedup": ref_latency / cand_latency if cand_latency else None,
         "model_size_reduction_percent": (
             (1.0 - candidate["model_size_bytes"] / reference["model_size_bytes"]) * 100.0
-            if reference["model_size_bytes"] else None
+            if reference["model_size_bytes"]
+            else None
         ),
     }

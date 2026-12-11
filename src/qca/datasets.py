@@ -1,4 +1,5 @@
 """Dataset manifest validation and calibration/evaluation leakage checks."""
+
 from __future__ import annotations
 
 import hashlib
@@ -81,12 +82,10 @@ def audit_manifest(manifest: DatasetManifest, root: str | Path) -> dict:
         "total_samples": len(manifest.samples),
         "split_counts": dict(sorted(split_counts.items())),
         "class_distribution": {
-            split: dict(sorted(counts.items()))
-            for split, counts in sorted(class_counts.items())
+            split: dict(sorted(counts.items())) for split, counts in sorted(class_counts.items())
         },
         "slice_distribution": {
-            key: dict(sorted(counts.items()))
-            for key, counts in sorted(slice_counts.items())
+            key: dict(sorted(counts.items())) for key, counts in sorted(slice_counts.items())
         },
         "unique_sample_ids": len(ids),
         "cross_split_content_duplicates": 0,

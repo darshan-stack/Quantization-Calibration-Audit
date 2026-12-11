@@ -1,4 +1,5 @@
 """Calibration-versus-evaluation metadata coverage and distribution diagnostics."""
+
 from __future__ import annotations
 
 import math
@@ -25,17 +26,13 @@ def _js_divergence(left: dict[str, int], right: dict[str, int]) -> float | None:
 
     def kl_divergence(source: dict[str, float]) -> float:
         return sum(
-            value * math.log2(value / midpoint[key])
-            for key, value in source.items()
-            if value > 0
+            value * math.log2(value / midpoint[key]) for key, value in source.items() if value > 0
         )
 
     return (kl_divergence(p) + kl_divergence(q)) / 2.0
 
 
-def _compare_category(
-    calibration: Sequence[str], evaluation: Sequence[str]
-) -> dict:
+def _compare_category(calibration: Sequence[str], evaluation: Sequence[str]) -> dict:
     calibration_counts = _distribution(calibration)
     evaluation_counts = _distribution(evaluation)
     calibration_categories = set(calibration_counts)
@@ -53,9 +50,7 @@ def _compare_category(
             if evaluation_categories
             else None
         ),
-        "jensen_shannon_divergence_bits": _js_divergence(
-            calibration_counts, evaluation_counts
-        ),
+        "jensen_shannon_divergence_bits": _js_divergence(calibration_counts, evaluation_counts),
     }
 
 

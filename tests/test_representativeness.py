@@ -29,12 +29,9 @@ def test_reports_class_and_slice_coverage_and_divergence():
     assert result["label_distribution"]["evaluation_categories_missing_from_calibration"] == ["2"]
     assert result["label_distribution"]["evaluation_category_coverage"] == 2 / 3
     assert result["label_distribution"]["jensen_shannon_divergence_bits"] > 0
-    assert (
-        result["slice_distributions"]["lighting"][
-            "evaluation_categories_missing_from_calibration"
-        ]
-        == ["rain"]
-    )
+    assert result["slice_distributions"]["lighting"][
+        "evaluation_categories_missing_from_calibration"
+    ] == ["rain"]
     assert any("absent from selected calibration" in warning for warning in result["warnings"])
 
 

@@ -18,12 +18,14 @@ def _fixture_manifest(tmp_path):
     for index in range(4):
         name = f"image-{index}.png"
         Image.new("RGB", (8, 6), (index * 40, 20, 10)).save(tmp_path / name)
-        records.append({
-            "sample_id": f"cal-{index}",
-            "path": name,
-            "split": "calibration",
-            "label": "object",
-        })
+        records.append(
+            {
+                "sample_id": f"cal-{index}",
+                "path": name,
+                "split": "calibration",
+                "label": "object",
+            }
+        )
     Image.new("RGB", (8, 6), (255, 255, 255)).save(tmp_path / "test.png")
     records.append({"sample_id": "held-out", "path": "test.png", "split": "test"})
     return DatasetManifest(dataset_name="calibration-fixture", samples=records)
@@ -63,9 +65,7 @@ def test_preprocessing_supports_nhwc_and_bgr(tmp_path):
 def test_reader_is_rewindable_and_reports_fingerprint(tmp_path):
     manifest = _fixture_manifest(tmp_path)
     spec = ImagePreprocessing(input_name="input", height=4, width=4)
-    reader = DeterministicCalibrationDataReader(
-        manifest, tmp_path, spec, limit=2, seed=7
-    )
+    reader = DeterministicCalibrationDataReader(manifest, tmp_path, spec, limit=2, seed=7)
     first_pass = [reader.get_next(), reader.get_next()]
     assert reader.get_next() is None
     reader.rewind()
@@ -85,8 +85,8 @@ def test_invalid_preprocessing_contract_is_rejected():
 
 def test_reader_rejects_empty_calibration_split(tmp_path):
     (tmp_path / "sample.png").write_bytes(b"not-an-image")
-    manifest = DatasetManifest(dataset_name="empty", samples=[
-        {"sample_id": "test", "path": "sample.png", "split": "test"}
-    ])
+    manifest = DatasetManifest(
+        dataset_name="empty", samples=[{"sample_id": "test", "path": "sample.png", "split": "test"}]
+    )
     with pytest.raises(ValueError, match="no calibration samples"):
         select_calibration_samples(manifest, limit=1)

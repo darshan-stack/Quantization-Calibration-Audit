@@ -1,4 +1,5 @@
 """Tests for the QCA API's on-disk report discovery."""
+
 from __future__ import annotations
 
 import json
@@ -30,9 +31,7 @@ def write_report(folder: Path, run_id: str, status: str) -> Path:
 
 def test_list_runs_discovers_cli_and_api_job_reports(monkeypatch, tmp_path):
     cli = write_report(tmp_path / "runs" / "cli-run", "cli-run", "passed")
-    api_job = write_report(
-        tmp_path / "jobs" / "job-123" / "runs" / "api-run", "api-run", "failed"
-    )
+    api_job = write_report(tmp_path / "jobs" / "job-123" / "runs" / "api-run", "api-run", "failed")
     monkeypatch.setattr(api, "DATA_ROOT", tmp_path)
 
     rows = api.list_runs()
@@ -43,7 +42,9 @@ def test_list_runs_discovers_cli_and_api_job_reports(monkeypatch, tmp_path):
 
 
 def test_report_routes_find_report_after_registry_is_empty(monkeypatch, tmp_path):
-    write_report(tmp_path / "jobs" / "job-123" / "runs" / "persisted-run", "persisted-run", "passed")
+    write_report(
+        tmp_path / "jobs" / "job-123" / "runs" / "persisted-run", "persisted-run", "passed"
+    )
     monkeypatch.setattr(api, "DATA_ROOT", tmp_path)
     api.RUNS.clear()
     client = TestClient(api.app)

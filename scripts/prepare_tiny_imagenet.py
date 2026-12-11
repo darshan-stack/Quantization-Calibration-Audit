@@ -7,6 +7,7 @@ into QCA's calibration/validation/test manifest layout.
 
 This is a workflow-validation subset, not a production accuracy benchmark.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -107,8 +108,10 @@ def main() -> None:
     imagenet_indices = load_imagenet_indices(synset_file)
 
     tiny_wnids = (extracted / "wnids.txt").read_text(encoding="utf-8").splitlines()
-    eligible = sorted((wnid for wnid in tiny_wnids if wnid in imagenet_indices),
-                      key=lambda wnid: imagenet_indices[wnid])
+    eligible = sorted(
+        (wnid for wnid in tiny_wnids if wnid in imagenet_indices),
+        key=lambda wnid: imagenet_indices[wnid],
+    )
     if len(eligible) < args.classes:
         raise RuntimeError("Not enough Tiny ImageNet synsets map to the model's ImageNet labels")
     # Spread selected classes across the ImageNet index range instead of
@@ -155,10 +158,15 @@ def main() -> None:
         rng.shuffle(train_images)
         rng.shuffle(val_images)
         selections = (
-            ("calibration", train_images[:args.calibration_per_class], False),
-            ("validation", val_images[:args.validation_per_class], True),
-            ("test", val_images[args.validation_per_class:
-                                args.validation_per_class + args.test_per_class], True),
+            ("calibration", train_images[: args.calibration_per_class], False),
+            ("validation", val_images[: args.validation_per_class], True),
+            (
+                "test",
+                val_images[
+                    args.validation_per_class : args.validation_per_class + args.test_per_class
+                ],
+                True,
+            ),
         )
         for split, images, labelled in selections:
             for position, source in enumerate(images):

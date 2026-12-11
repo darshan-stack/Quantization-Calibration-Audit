@@ -36,7 +36,7 @@ def test_safe_extract_zip_rejects_symlinks(tmp_path: Path) -> None:
     archive = tmp_path / "symlink.zip"
     info = zipfile.ZipInfo("dataset-link")
     info.create_system = 3
-    info.external_attr = (0o120777 << 16)
+    info.external_attr = 0o120777 << 16
     with zipfile.ZipFile(archive, "w") as bundle:
         bundle.writestr(info, "../outside")
 

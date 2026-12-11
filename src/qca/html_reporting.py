@@ -1,4 +1,5 @@
 """Human-readable HTML report generation."""
+
 from __future__ import annotations
 
 import html
@@ -39,15 +40,18 @@ def write_html_report(
             item.count,
             html.escape(
                 f"{item.metrics['fp32_top1_accuracy'].value:.4f}"
-                if item.metrics["fp32_top1_accuracy"].value is not None else "n/a"
+                if item.metrics["fp32_top1_accuracy"].value is not None
+                else "n/a"
             ),
             html.escape(
                 f"{item.metrics['int8_top1_accuracy'].value:.4f}"
-                if item.metrics["int8_top1_accuracy"].value is not None else "n/a"
+                if item.metrics["int8_top1_accuracy"].value is not None
+                else "n/a"
             ),
             html.escape(
                 f"{item.metrics['accuracy_drop'].value:.3f}"
-                if item.metrics["accuracy_drop"].value is not None else "n/a"
+                if item.metrics["accuracy_drop"].value is not None
+                else "n/a"
             ),
         )
         for item in report.slices

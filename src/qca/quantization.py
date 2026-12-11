@@ -1,4 +1,5 @@
 """ONNX Runtime static post-training quantization adapter."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -26,11 +27,7 @@ def validate_quantization_opset(model_path: str | Path, *, per_channel: bool) ->
         raise ValueError(f"Could not read ONNX model opset metadata: {exc}") from exc
 
     standard_opset = next(
-        (
-            int(item.version)
-            for item in model.opset_import
-            if item.domain in {"", "ai.onnx"}
-        ),
+        (int(item.version) for item in model.opset_import if item.domain in {"", "ai.onnx"}),
         None,
     )
     if standard_opset is None:

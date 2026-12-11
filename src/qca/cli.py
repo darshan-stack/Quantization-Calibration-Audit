@@ -1,4 +1,5 @@
 """Command-line entry point."""
+
 from __future__ import annotations
 
 import argparse
@@ -11,9 +12,7 @@ from qca.quantization_debug import debug_quantization_loss
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        prog="qca", description="Quantization Calibration Audit"
-    )
+    parser = argparse.ArgumentParser(prog="qca", description="Quantization Calibration Audit")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     validate_parser = subparsers.add_parser(
