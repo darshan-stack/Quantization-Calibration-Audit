@@ -121,7 +121,7 @@ def debug_quantization_loss(
         if not isinstance(pairs, (tuple, list)) or len(pairs) != 2:
             continue
         ref_values, cand_values = pairs
-        for sample_index, (ref, cand) in enumerate(zip(ref_values, cand_values)):
+        for sample_index, (ref, cand) in enumerate(zip(ref_values, cand_values, strict=False)):
             errors.append({
                 "tensor": str(name),
                 "sample_index": sample_index,
