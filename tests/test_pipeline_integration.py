@@ -4,14 +4,12 @@ import hashlib
 import json
 
 import numpy as np
+import onnx
+import onnxruntime  # noqa: F401 - ensures the real runtime is installed for this integration test
 import pytest
 import yaml
-from PIL import Image
-
-onnx = pytest.importorskip("onnx")
-pytest.importorskip("onnxruntime")
-
 from onnx import TensorProto, helper, numpy_helper
+from PIL import Image
 
 from qca.config import AuditConfig
 from qca.pipeline import run_audit
