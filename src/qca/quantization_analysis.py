@@ -4,9 +4,9 @@ The analysis is intentionally descriptive: it reports tensor distributions and
 quantization parameters present in the serialized graph. It does not claim to
 measure per-layer accuracy sensitivity or hardware execution coverage.
 """
-import collections
-import pathlib
-import typing
+from collections import Counter, defaultdict
+from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -24,7 +24,7 @@ _QUANTIZED_OPS = {
 }
 
 
-def _load(path: str | pathlib.Path) -> tuple[typing.Any, typing.Any]:
+def _load(path: str | Path) -> tuple[Any, typing.Any]:
     try:
         import onnx
     except ImportError as exc:  # pragma: no cover
@@ -122,7 +122,7 @@ def analyze_quantization_graph(
         })
 
     quantized_initializers = {item.name: item for item in quantized.graph.initializer}
-    consumer_by_tensor: dict[str, list[typing.Any]] = collections.defaultdict(list)
+    consumer_by_tensor: dict[str, list[typing.Any]] = defaultdict(list)
     for node in quantized.graph.node:
         for input_name in node.input:
             if input_name:
@@ -176,7 +176,7 @@ def analyze_quantization_graph(
             "consumer_operators": sorted({item.op_type for item in weight_consumers}),
         })
 
-    source_operator_counts = collections.Counter(node.op_type for node in source.graph.node)
+    source_operator_counts = Counter(node.op_type for node in source.graph.node)
     quantized_operator_counts = collections.Counter(node.op_type for node in quantized.graph.node)
     qdq_outputs = {
         output
