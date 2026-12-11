@@ -82,7 +82,12 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
-    if args.classes < 1 or min(args.calibration_per_class, args.validation_per_class, args.test_per_class) < 1:
+    per_class_counts = (
+        args.calibration_per_class,
+        args.validation_per_class,
+        args.test_per_class,
+    )
+    if args.classes < 1 or min(per_class_counts) < 1:
         parser.error("classes and per-class sample counts must be positive")
 
     archive = args.download_dir / "tiny-imagenet-200.zip"
