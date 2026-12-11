@@ -95,7 +95,7 @@ def test_real_onnx_ptq_pipeline_writes_reproducible_artifacts(tmp_path):
     source = model_dir / "classifier.onnx"
     _write_classifier(source)
     source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
-    manifest_path = _make_dataset(data_dir)
+    _make_dataset(data_dir)
 
     config_path = tmp_path / "audit.yaml"
     raw_config = {
