@@ -6,8 +6,8 @@ import asyncio
 import json
 import os
 import shutil
-import threading
 import tempfile
+import threading
 import uuid
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -517,7 +517,8 @@ async def create_job(
                 label_index = int(str(sample.label))
             except (TypeError, ValueError) as exc:
                 raise ValueError(
-                    f"Evaluation label for sample {sample.sample_id!r} must be an integer class index"
+                    f"Evaluation label for sample {sample.sample_id!r} must be an "
+                    "integer class index"
                 ) from exc
             if label_index < 0:
                 raise ValueError(
