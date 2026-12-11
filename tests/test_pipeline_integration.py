@@ -119,6 +119,7 @@ def test_real_onnx_ptq_pipeline_writes_reproducible_artifacts(tmp_path):
         "per_channel": True,
         "reduce_range": False,
         "execution_provider": "CPUExecutionProvider",
+        "enable_runtime_profiling": True,
         "evaluation_split": "validation",
         "preprocessing": {
             "input_name": "images",
