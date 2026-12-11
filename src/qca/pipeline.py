@@ -177,11 +177,23 @@ def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
                 "percentage_points",
                 int8["sample_count"],
             ),
+            "fp32_p50_latency": _metric(
+                fp32["latency_ms"]["p50_ms"], "ms", fp32["latency_observations"]
+            ),
             "fp32_p95_latency": _metric(
-                fp32["latency_ms"]["p95_ms"], "ms", fp32["sample_count"]
+                fp32["latency_ms"]["p95_ms"], "ms", fp32["latency_observations"]
+            ),
+            "fp32_p99_latency": _metric(
+                fp32["latency_ms"]["p99_ms"], "ms", fp32["latency_observations"]
+            ),
+            "int8_p50_latency": _metric(
+                int8["latency_ms"]["p50_ms"], "ms", int8["latency_observations"]
             ),
             "int8_p95_latency": _metric(
-                int8["latency_ms"]["p95_ms"], "ms", int8["sample_count"]
+                int8["latency_ms"]["p95_ms"], "ms", int8["latency_observations"]
+            ),
+            "int8_p99_latency": _metric(
+                int8["latency_ms"]["p99_ms"], "ms", int8["latency_observations"]
             ),
             "speedup": _metric(
                 comparison["speedup"], "ratio", int8["sample_count"]
