@@ -16,6 +16,7 @@ def _result(
         "sample_count": len(ids),
         "sample_ids": ids,
         "top1_accuracy": accuracy,
+        "correctness": [index < round(accuracy * len(ids)) for index in range(len(ids))],
         "latency_ms": {"mean_ms": latency},
         "model_size_bytes": size,
     }
