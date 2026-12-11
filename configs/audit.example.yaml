@@ -1,0 +1,31 @@
+# End-to-end image classification audit example
+project_name: Edge classifier PTQ audit
+# Paths are resolved relative to this YAML file.
+model_path: ../examples/model.onnx
+dataset_manifest: ../examples/dataset/manifest.json
+dataset_root: ../examples/dataset
+output_dir: ../runs
+max_accuracy_drop_pp: 1.0
+max_p95_latency_ms: 25.0
+warmup_runs: 5
+benchmark_runs: 30
+calibration_samples: 128
+seed: 42
+quant_format: QDQ
+activation_type: QUInt8
+weight_type: QInt8
+calibration_method: MinMax
+per_channel: true
+reduce_range: false
+execution_provider: CPUExecutionProvider
+evaluation_split: validation
+preprocessing:
+  input_name: images
+  height: 224
+  width: 224
+  layout: NCHW
+  color_order: RGB
+  scale: 0.00392156862745098
+  mean: [0.0, 0.0, 0.0]
+  std: [1.0, 1.0, 1.0]
+  interpolation: bilinear
