@@ -1,9 +1,17 @@
 # QCA Experimental ML Laboratory UI
 
-React + TypeScript + Vite workspace for inspecting ONNX graphs and presenting
-quantization audit runs.
+React + TypeScript + Vite workspace for inspecting ONNX models and running the QCA classification audit through the FastAPI service.
 
 ## Run locally
+
+Terminal 1 — install and start the API from the repository root:
+
+```bash
+python -m pip install -e ".[dev,onnx,api]"
+qca-api
+```
+
+Terminal 2 — start the frontend:
 
 ```bash
 cd apps/web
@@ -11,29 +19,53 @@ npm install
 npm run dev
 ```
 
-## Implementation status
+Open `http://localhost:5173`. Vite proxies `/api` requests to `http://127.0.0.1:8000`.
 
-- React Flow canvas: interactive node movement, pan, zoom and minimap.
-- Pipeline navigation: UI state only; not an execution engine.
-- Metrics and logs: explicitly marked sample/placeholder data until a backend run
-  supplies real measurements and events.
-- API boundary: `src/lib/api.ts` describes the future FastAPI endpoints:
-  `GET /api/models`, `POST /api/models/inspect`, `POST /api/jobs`,
-  `GET /api/jobs/{id}`, `GET /api/runs/{id}` and
-  `GET /api/jobs/{id}/events` (SSE).
-- Current Python repository provides a CLI, not these HTTP endpoints. The UI does
-  not claim that an audit is executing or that the sample graph is model-derived.
+## Run an audit from the UI
+
+1. Choose an ONNX `.onnx` file and select **Inspect model**. The service runs ONNX checker/intake and returns graph-level metadata (hash, opsets, node count, operator counts, inputs and outputs).
+2. Choose a dataset manifest JSON and a ZIP archive containing the image files referenced by each manifest sample's relative `path`.
+3. Select **Start audit**. The initial web workflow uses the documented default QCA settings: 256 calibration samples, seed 0, QDQ, MinMax, per-channel, CPUExecutionProvider, validation split, 10 warmups and 100 timed runs.
+4. Watch stage events in Session Output. On completion, use the JSON and HTML report links.
+
+Manifest sample paths are relative to the extracted ZIP root. A minimal manifest structure is:
+
+```json
+{
+  "dataset_name": "my-image-classification-data",
+  "samples": [
+    {"sample_id": "cal-001", "path": "images/a.jpg", "split": "calibration", "label": "0"},
+    {"sample_id": "val-001", "path": "images/b.jpg", "split": "validation", "label": "0"}
+  ]
+}
+```
+
+Use distinct, non-overlapping calibration and validation/test records. Labels must be integer class indices matching the model output. Preprocessing must match the model's training/export contract; the UI's initial defaults are not a substitute for verifying that contract.
+
+## API endpoints
+
+- `GET /api/health`
+- `POST /api/models/inspect` — multipart ONNX upload and inspection
+- `POST /api/jobs` — multipart model ID, manifest JSON, dataset ZIP and config JSON
+- `GET /api/jobs` and `GET /api/jobs/{id}` — in-memory job state
+- `GET /api/jobs/{id}/events` — Server-Sent Events
+- `GET /api/runs/{id}` — audit JSON
+- `GET /api/runs/{id}/report.json` and `/report.html` — report downloads
+
+## Current limitations
+
+- The evaluator remains single-input image classification; detection/segmentation are not implemented.
+- The current API stores job/model registries in process memory. Restarting the API loses lookup state; this is a local development service, not a multi-user production deployment.
+- The API has upload and ZIP extraction bounds, but does not yet implement authentication, persistent job storage, distributed workers, cancellation, quotas or retention policies. Do not expose it directly to the public internet.
+- Only standalone ONNX files are accepted by the initial upload flow; external tensor payloads are not bundled.
+- The graph canvas and inspector operator/tensor values are still sample UI data. The model cards use real intake metadata, but the interactive graph is not yet built from the uploaded ONNX protobuf.
+- Benchmark charts remain empty until a completed audit report is connected to chart rendering; the report itself contains measured values from the selected local environment.
 
 ## Open-source components
 
-- `@xyflow/react` (MIT): graph/workflow canvas, from
-  https://github.com/xyflow/xyflow
-- `motion` (MIT): UI transitions and layout animations, from
-  https://github.com/motiondivision/motion
-- `recharts` (MIT): chart primitives, from
-  https://github.com/recharts/recharts
+- `@xyflow/react` (MIT): graph/workflow canvas, from https://github.com/xyflow/xyflow
+- `motion` (MIT): UI transitions and layout animations, from https://github.com/motiondivision/motion
+- `recharts` (MIT): chart primitives, from https://github.com/recharts/recharts
 - Lucide React (ISC): icon set, from https://github.com/lucide-icons/lucide
 
-A browser terminal such as xterm.js should be added only when a secure server-side
-PTY or controlled command API exists. Never expose arbitrary host shell access
-from the browser.
+A browser terminal such as xterm.js should be added only when a secure server-side PTY or controlled command API exists. Never expose arbitrary host shell access from the browser.
