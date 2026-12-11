@@ -1,0 +1,164 @@
+"""End-to-end classification audit orchestration."""
+from __future__ import annotations
+
+import hashlib
+import json
+import platform
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import onnxruntime as ort
+
+from qca.calibration import DeterministicCalibrationDataReader, ImagePreprocessing
+from qca.config import AuditConfig
+from qca.contracts import ExperimentReport, MetricValue, QualityGate
+from qca.datasets import DatasetManifest, audit_manifest
+from qca.evaluation import compare_evaluations, evaluate_classifier
+from qca.onnx_intake import inspect_onnx_model
+from qca.quantization import quantize_onnx_model
+from qca.reporting import write_html_report, write_json_report
+
+
+def load_dataset_manifest(path: str | Path) -> DatasetManifest:
+    manifest_path = Path(path)
+    with manifest_path.open("r", encoding="utf-8") as handle:
+        raw = json.load(handle)
+    return DatasetManifest.model_validate(raw)
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
+    """Run model intake, dataset audit, PTQ, paired evaluation and quality gates."""
+    required = {
+        "model_path": config.model_path,
+        "dataset_manifest": config.dataset_manifest,
+        "dataset_root": config.dataset_root,
+    }
+    missing = [name for name, value in required.items() if value is None]
+    if missing:
+        raise ValueError(f"Missing required config fields: {', '.join(missing)}")
+
+    config_file = Path(config_path).resolve(strict=True)
+    base = config_file.parent
+    source = (base / config.model_path).resolve(strict=True)
+    manifest_path = (base / config.dataset_manifest).resolve(strict=True)
+    root = (base / config.dataset_root).resolve(strict=True)
+    manifest = load_dataset_manifest(manifest_path)
+    dataset_summary = audit_manifest(manifest, root)
+    preprocessing = ImagePreprocessing.model_validate(config.preprocessing)
+    model_manifest = inspect_onnx_model(source)
+
+    run_id = f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex[:8]}"
+    output = (base / config.output_dir / run_id).resolve()
+    output.mkdir(parents=True, exist_ok=False)
+    quantized_path = output / "model.int8.onnx"
+
+    reader = DeterministicCalibrationDataReader(
+        manifest,
+        root,
+        preprocessing,
+        limit=config.calibration_samples,
+        seed=config.seed,
+    )
+    quantization = quantize_onnx_model(source, quantized_path, reader, config)
+
+    # Use validation for model selection/threshold checks, never calibration samples.
+    evaluation_split = config.evaluation_split
+    if evaluation_split not in {"validation", "test"}:
+        raise ValueError("evaluation_split must be validation or test")
+    fp32 = evaluate_classifier(
+        source, manifest, root, preprocessing, split=evaluation_split,
+        provider=config.execution_provider, warmup_runs=config.warmup_runs,
+        benchmark_runs=config.benchmark_runs,
+    )
+    int8 = evaluate_classifier(
+        quantized_path, manifest, root, preprocessing, split=evaluation_split,
+        provider=config.execution_provider, warmup_runs=config.warmup_runs,
+        benchmark_runs=config.benchmark_runs,
+    )
+    comparison = compare_evaluations(fp32, int8)
+
+    gates = [
+        QualityGate(
+            name="maximum_accuracy_drop",
+            metric="accuracy_drop_pp",
+            observed=comparison["accuracy_drop_pp"],
+            threshold=config.max_accuracy_drop_pp,
+            comparison="<=",
+            passed=comparison["accuracy_drop_pp"] <= config.max_accuracy_drop_pp,
+            explanation="Absolute top-1 accuracy regression in percentage points.",
+        ),
+    ]
+    if config.max_p95_latency_ms is not None:
+        observed = int8["latency_ms"]["p95_ms"]
+        gates.append(QualityGate(
+            name="maximum_int8_p95_latency",
+            metric="p95_latency_ms",
+            observed=observed,
+            threshold=config.max_p95_latency_ms,
+            comparison="<=",
+            passed=observed <= config.max_p95_latency_ms,
+            explanation=f"INT8 p95 latency measured with {config.execution_provider}.",
+        ))
+
+    status = "passed" if all(gate.passed for gate in gates) else "failed"
+    report = ExperimentReport(
+        run_id=run_id,
+        status=status,
+        model={
+            "source_path": str(source),
+            "source_sha256": model_manifest.sha256,
+            "source_size_bytes": model_manifest.size_bytes,
+            "quantized_path": str(quantized_path),
+            "quantized_sha256": _sha256(quantized_path),
+            "quantized_size_bytes": quantized_path.stat().st_size,
+            "intake": model_manifest.model_dump(mode="json"),
+            "quantization": quantization,
+        },
+        environment={
+            "python": platform.python_version(),
+            "platform": platform.platform(),
+            "numpy": np.__version__,
+            "onnxruntime": ort.__version__,
+            "execution_provider_requested": config.execution_provider,
+            "execution_providers_available": ort.get_available_providers(),
+        },
+        datasets={
+            **dataset_summary,
+            "manifest_path": str(manifest_path),
+            "manifest_sha256": _sha256(manifest_path),
+            "evaluation_split": evaluation_split,
+            "calibration": reader.summary(),
+        },
+        metrics={
+            "fp32_top1_accuracy": MetricValue(value=fp32["top1_accuracy"], unit="ratio", samples=fp32["sample_count"]),
+            "int8_top1_accuracy": MetricValue(value=int8["top1_accuracy"], unit="ratio", samples=int8["sample_count"]),
+            "accuracy_drop": MetricValue(value=comparison["accuracy_drop_pp"], unit="percentage_points", samples=int8["sample_count"]),
+            "fp32_p95_latency": MetricValue(value=fp32["latency_ms"]["p95_ms"], unit="ms", samples=fp32["sample_count"]),
+            "int8_p95_latency": MetricValue(value=int8["latency_ms"]["p95_ms"], unit="ms", samples=int8["sample_count"]),
+            "speedup": MetricValue(value=comparison["speedup"], unit="ratio", samples=int8["sample_count"]),
+            "model_size_reduction": MetricValue(value=comparison["model_size_reduction_percent"], unit="percent", samples=1),
+        },
+        gates=gates,
+        warnings=[
+            "This initial evaluator supports single-input image classification with integer class-index labels.",
+            "Latency is measured on the selected ONNX Runtime execution provider in this environment; it is not a target-device guarantee.",
+            "The selected evaluation split is used for reporting and gates. Do not tune repeatedly against the held-out test split.",
+        ],
+    )
+    report_path = write_json_report(report, output / "audit.json")
+    write_html_report(report, {"fp32": fp32, "int8": int8, "comparison": comparison}, output / "audit.html")
+    (output / "config.snapshot.yaml").write_text(
+        config_file.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    return report_path
