@@ -44,3 +44,7 @@
 
 .check-field{display:flex!important;flex-direction:row!important;align-items:center;justify-content:space-between;gap:12px;padding:10px;border:1px solid #363840;border-radius:4px;background:#1b1c21;color:#bcbcb6!important;min-height:38px}
 .check-field input{accent-color:#b6f36b;width:15px;height:15px;flex:none}
+
+.validation-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:11px 13px;margin-top:12px;border:1px solid #3b6544;background:#18221a;border-radius:4px}
+.validation-banner b{font:700 8px var(--mono);letter-spacing:.7px;color:#b6f36b}
+.validation-banner span{font:8px var(--mono);color:#bfc5b9}
