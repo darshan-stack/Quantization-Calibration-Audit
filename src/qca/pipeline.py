@@ -252,6 +252,14 @@ def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
         },
         gates=gates,
         slices=slice_results,
+        diagnostics={
+            "paired_prediction_analysis": comparison["paired_prediction_analysis"],
+            "statistical_interpretation": (
+                "Wilson score intervals are marginal accuracy intervals; exact McNemar "
+                "uses paired correctness discordances. Neither alone establishes "
+                "deployment safety."
+            ),
+        },
         warnings=[
             "Initial evaluator: single-input image classification with integer class-index labels.",\n            "Accuracy confidence intervals use the 95% Wilson score method; interpret cautiously for small or non-representative evaluation sets.",
             (
