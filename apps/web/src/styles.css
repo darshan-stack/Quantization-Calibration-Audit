@@ -41,3 +41,6 @@
 .graph-node .node-title{overflow-wrap:anywhere}.graph-node .node-detail{overflow-wrap:anywhere;line-height:1.5}
 .graph-warning{padding:8px 2px}.tensor-heading{margin-top:18px;padding-top:14px;border-top:1px solid #303138}
 @media(max-width:650px){.real-graph-wrap{height:420px}.real-graph-wrap .graph-viewport{height:386px}}
+
+.check-field{display:flex!important;flex-direction:row!important;align-items:center;justify-content:space-between;gap:12px;padding:10px;border:1px solid #363840;border-radius:4px;background:#1b1c21;color:#bcbcb6!important;min-height:38px}
+.check-field input{accent-color:#b6f36b;width:15px;height:15px;flex:none}
