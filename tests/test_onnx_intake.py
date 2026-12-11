@@ -3,7 +3,8 @@ from __future__ import annotations
 import pytest
 
 onnx = pytest.importorskip("onnx")
-from onnx import TensorProto, helper
+TensorProto = onnx.TensorProto
+helper = onnx.helper
 
 from qca.onnx_intake import ModelIntakeError, inspect_onnx_model
 
