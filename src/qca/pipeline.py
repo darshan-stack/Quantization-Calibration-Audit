@@ -37,8 +37,19 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _metric(value: float | None, unit: str, samples: int) -> MetricValue:
-    return MetricValue(value=value, unit=unit, samples=samples)
+def _metric(
+    value: float | None,
+    unit: str,
+    samples: int,
+    confidence_interval: tuple[float, float] | None = None,
+) -> MetricValue:
+    return MetricValue(
+        value=value,
+        unit=unit,
+        samples=samples,
+        confidence_interval=list(confidence_interval) if confidence_interval else None,
+        confidence_level=0.95 if confidence_interval else None,
+    )
 
 
 def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
