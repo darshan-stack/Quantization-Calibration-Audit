@@ -30,6 +30,7 @@ function App() {
   const [datasetArchive, setDatasetArchive] = useState<File | null>(null);
   const [model, setModel] = useState<QcaModel | null>(null);
   const [job, setJob] = useState<QcaJobEvent | null>(null);
+  const [jobEvents, setJobEvents] = useState<QcaJobEvent[]>([]);
   const [apiError, setApiError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const api = useMemo(() => new QcaApiClient(), []);
@@ -38,7 +39,7 @@ function App() {
 
   useEffect(() => {
     if (!job?.job_id || job.state === "completed" || job.state === "failed") return;
-    return api.subscribeToJob(job.job_id, setJob);
+    return api.subscribeToJob(job.job_id, (event) => { setJob(event); setJobEvents((current) => [...current, event]); });
   }, [api, job?.job_id, job?.state]);
 
   async function inspectSelectedModel() {
@@ -51,7 +52,7 @@ function App() {
 
   async function startAudit() {
     if (!model || !manifestFile || !datasetArchive) return;
-    setBusy(true); setApiError(null); setJob(null);
+    setBusy(true); setApiError(null); setJob(null); setJobEvents([]);
     try {
       const form = new FormData();
       form.set("model_id", model.model_id);
@@ -133,7 +134,7 @@ function App() {
               <div className="benchmark-empty"><div className="empty-spark"><Activity size={21} /></div><div><b>Waiting for first audit.</b><span>Latency, accuracy, model size and throughput appear here after a real run.</span></div></div>
               <div className="bench-legend"><span><i className="dot blue" /> FP32 baseline</span><span><i className="dot lime" /> INT8 candidate</span><span className="right">NO SYNTHETIC MEASUREMENTS</span></div>
             </div>
-            <LogsPanel />
+            <LogsPanel events={jobEvents} />
           </section>
           <footer className="page-footer"><span>QCA LABORATORY <b>0.1.0</b></span><span>SCIENTIFIC VISUALIZATION / EXPERIMENTAL BUILD</span><a href="https://github.com/darshan-stack/Quantization-Calibration-Audit" target="_blank" rel="noreferrer">SOURCE <ArrowRight size={11} /></a></footer>
         </div>
