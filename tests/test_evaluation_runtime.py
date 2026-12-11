@@ -11,8 +11,9 @@ from qca.datasets import DatasetManifest
 
 
 class _Session:
-    def __init__(self, _path, providers):
+    def __init__(self, _path, providers, sess_options=None):
         self.providers = providers
+        self.sess_options = sess_options
 
     def get_providers(self):
         return self.providers
@@ -42,7 +43,12 @@ def test_latency_percentiles_use_every_timed_invocation(tmp_path, monkeypatch):
     monkeypatch.setitem(
         sys.modules,
         "onnxruntime",
-        SimpleNamespace(InferenceSession=_Session),
+        SimpleNamespace(
+            InferenceSession=_Session,
+            SessionOptions=lambda: SimpleNamespace(
+                intra_op_num_threads=0, inter_op_num_threads=0
+            ),
+        ),
     )
     monkeypatch.setattr(
         evaluation,
@@ -71,11 +77,35 @@ def test_latency_percentiles_use_every_timed_invocation(tmp_path, monkeypatch):
         split="validation",
         warmup_runs=0,
         benchmark_runs=3,
+        intra_op_num_threads=2,
+        inter_op_num_threads=1,
     )
 
     assert result["latency_observations"] == 6
+    assert result["session_options"]["intra_op_num_threads"] == 2
+    assert result["session_options"]["inter_op_num_threads"] == 1
     assert result["latency_ms"]["count"] == 6
     assert result["latency_ms"]["p50_ms"] == 3.0
     assert result["latency_ms"]["p95_ms"] == 100.0
     assert result["latency_ms"]["p99_ms"] == 100.0
     assert result["top1_accuracy"] == 1.0
+
+
+def test_thread_counts_must_be_non_negative(tmp_path):
+    import pytest
+
+    model = tmp_path / "model.onnx"
+    model.write_bytes(b"fixture")
+    manifest = DatasetManifest(
+        dataset_name="thread-fixture",
+        samples=[{"sample_id": "a", "path": "a.png", "split": "validation", "label": "0"}],
+    )
+    with pytest.raises(ValueError, match="thread counts"):
+        evaluation.evaluate_classifier(
+            model,
+            manifest,
+            tmp_path,
+            ImagePreprocessing(input_name="images", height=2, width=2),
+            split="validation",
+            intra_op_num_threads=-1,
+        )
