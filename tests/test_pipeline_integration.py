@@ -142,6 +142,10 @@ def test_real_onnx_ptq_pipeline_writes_reproducible_artifacts(tmp_path):
     assert report["metrics"]["int8_top1_accuracy"]["samples"] == 4
     assert report["metrics"]["fp32_p95_latency"]["samples"] == 8
     assert report["metrics"]["int8_p95_latency"]["samples"] == 8
+    assert len(report["slices"]) == 1
+    assert report["slices"][0]["name"] == "lighting=studio"
+    assert report["slices"][0]["count"] == 4
+    assert report["slices"][0]["metrics"]["fp32_top1_accuracy"]["samples"] == 4
     assert report["model"]["source_sha256"] == source_hash
     assert source.read_bytes()
     assert (output_dir / "model.int8.onnx").is_file()
