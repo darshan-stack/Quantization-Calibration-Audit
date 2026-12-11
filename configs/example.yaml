@@ -1,0 +1,10 @@
+project_name: Quantization Calibration Audit Demo
+output_dir: runs
+max_accuracy_drop_pp: 1.0
+warmup_runs: 10
+benchmark_runs: 100
+calibration_samples: 256
+quant_format: QDQ
+activation_type: QUInt8
+weight_type: QInt8
+calibration_method: MinMax
