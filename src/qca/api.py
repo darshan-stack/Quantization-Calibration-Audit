@@ -70,7 +70,6 @@ class JobRecord:
         self.directory = directory
         self.events: list[dict[str, Any]] = []
         self.condition = threading.Condition()
-        self.cancelled = False
 
     def emit(self, state: str, progress: int, message: str, **extra: Any) -> None:
         now = datetime.now(timezone.utc).isoformat()
@@ -94,10 +93,6 @@ class JobRecord:
 JOBS: dict[str, JobRecord] = {}
 MODELS: dict[str, dict[str, Any]] = {}
 LOCK = threading.RLock()
-
-
-def _utc() -> str:
-    return datetime.now(timezone.utc).isoformat()
 
 
 async def _read_upload(upload: UploadFile, limit: int) -> bytes:
@@ -285,7 +280,6 @@ async def job_events(job_id: str) -> StreamingResponse:
         cursor = 0
         while True:
             with job.condition:
-                if cursor >= len(job.events) and job.snapshot.state not in TERMINAL_STATES:
                 batch = job.events[cursor:]
                 cursor = len(job.events)
                 finished = job.snapshot.state in TERMINAL_STATES and cursor >= len(job.events)
