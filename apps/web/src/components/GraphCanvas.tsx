@@ -43,7 +43,7 @@ export function GraphCanvas({ graph }: { graph: QcaGraph }) {
           fitViewOptions={{ padding: 0.18 }} minZoom={0.08} maxZoom={1.8}
           proOptions={{ hideAttribution: true }}>
           <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="#303238" />
-          <MiniMap pannable zoomable nodeColor={n => n.graphData.kind === "operator" ? "#3978ff" : "#b6f36b"} maskColor="rgba(16,17,20,.76)" />
+          <MiniMap pannable zoomable nodeColor={n => n.data.kind === "operator" ? "#3978ff" : "#b6f36b"} maskColor="rgba(16,17,20,.76)" />
           <Controls showInteractive={false} />
         </ReactFlow>
       </div>
