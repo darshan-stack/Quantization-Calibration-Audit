@@ -115,6 +115,14 @@ small {{ color: #667085; }}
 </table>
 </section>
 <section class="card">
+<h2>Slice-level accuracy</h2>
+<table>
+<tr><th>Slice</th><th>Samples</th><th>FP32 top-1 accuracy</th>
+<th>INT8 top-1 accuracy</th><th>Accuracy drop (pp)</th></tr>
+{slice_rows}
+</table>
+</section>
+<section class="card">
 <h2>Warnings and interpretation</h2>
 <ul>{warnings}</ul>
 </section>
