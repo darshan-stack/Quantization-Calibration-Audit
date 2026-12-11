@@ -4,8 +4,9 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -51,7 +52,7 @@ class ImagePreprocessing(BaseModel):
     def fingerprint(self) -> str:
         payload = json.dumps(
             self.model_dump(mode="json"), sort_keys=True, separators=(",", ":")
-        ).encode("utf-8")
+        ).encode()
         return hashlib.sha256(payload).hexdigest()
 
 
