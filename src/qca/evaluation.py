@@ -203,8 +203,10 @@ def compare_evaluations(
     if reference["sample_count"] != candidate["sample_count"]:
         raise ValueError("Reference and candidate evaluation sample counts differ")
     drop = accuracy_drop(reference["top1_accuracy"], candidate["top1_accuracy"])
-    fp32_only_correct = sum(a and not b for a, b in zip(reference["correctness"], candidate["correctness"], strict=True))
-    int8_only_correct = sum(not a and b for a, b in zip(reference["correctness"], candidate["correctness"], strict=True))
+    paired = zip(reference["correctness"], candidate["correctness"], strict=True)
+    discordances = [(fp32_ok, int8_ok) for fp32_ok, int8_ok in paired]
+    fp32_only_correct = sum(fp32_ok and not int8_ok for fp32_ok, int8_ok in discordances)
+    int8_only_correct = sum(not fp32_ok and int8_ok for fp32_ok, int8_ok in discordances)
     ref_latency = reference["latency_ms"]["mean_ms"]
     cand_latency = candidate["latency_ms"]["mean_ms"]
     return {
@@ -214,7 +216,8 @@ def compare_evaluations(
             "fp32_incorrect_int8_correct": int8_only_correct,
             "discordant_pairs": fp32_only_correct + int8_only_correct,
             "exact_mcnemar_p_value": exact_mcnemar_pvalue(fp32_only_correct, int8_only_correct),
-            "method": "Two-sided exact McNemar test on paired correctness outcomes; descriptive, not a deployment gate.",
+            "method": (\n                "Two-sided exact McNemar test on paired correctness outcomes; descriptive, "
+                "not a deployment gate."\n            ),
         },
         "mean_latency_change_percent": (
             (cand_latency - ref_latency) / ref_latency * 100.0 if ref_latency else None
