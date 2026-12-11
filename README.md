@@ -149,7 +149,7 @@ or provide a baseline registry.
 
 ## Experimental web laboratory
 
-A React + TypeScript frontend lives in [`apps/web`](apps/web/README.md). Run it with `cd apps/web && npm install && npm run dev`. The graph and visual metrics are marked as sample placeholders until a real model is inspected and the FastAPI job/event API is connected.
+A React + TypeScript frontend and FastAPI execution service live in [`apps/web`](apps/web/README.md). Install the API with `python -m pip install -e ".[dev,onnx,api]"`, start it with `qca-api`, then run the UI with `cd apps/web && npm install && npm run dev`. The UI can inspect an uploaded ONNX model, submit an audit using a JSON manifest plus a ZIP of dataset files, stream job stages, and download the resulting JSON/HTML report. Graph topology and benchmark visualizations remain placeholders until their model-derived visualization work is complete.
 
 ## Documentation
 
