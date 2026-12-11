@@ -503,6 +503,26 @@ async def create_job(
             "split_counts"
         ].get("test"):
             raise ValueError("Manifest must contain validation or test samples")
+        parsed_manifest = DatasetManifest.model_validate(json.loads(manifest_bytes))
+        evaluation_split = str(config.get("evaluation_split", "validation"))
+        evaluation_samples = [
+            sample for sample in parsed_manifest.samples if sample.split == evaluation_split
+        ]
+        if not evaluation_samples:
+            raise ValueError(f"Manifest has no samples in evaluation split {evaluation_split!r}")
+        if any(sample.label is None for sample in evaluation_samples):
+            raise ValueError(f"Every {evaluation_split} sample must have a class-index label")
+        for sample in evaluation_samples:
+            try:
+                label_index = int(str(sample.label))
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"Evaluation label for sample {sample.sample_id!r} must be an integer class index"
+                ) from exc
+            if label_index < 0:
+                raise ValueError(
+                    f"Evaluation label for sample {sample.sample_id!r} cannot be negative"
+                )
     except Exception as exc:
         shutil.rmtree(folder, ignore_errors=True)
         raise HTTPException(status_code=422, detail=f"Invalid dataset bundle: {exc}") from exc
