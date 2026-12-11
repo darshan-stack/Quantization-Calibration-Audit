@@ -1,145 +1,157 @@
-# Quantization Calibration Audit
+# Quantization Calibration Audit (QCA)
 
-A reproducible audit system for evaluating post-training quantization (PTQ) quality,
-calibration coverage, inference behavior, and regression risk before deploying models
-to edge devices.
+A reproducible quality-assurance pipeline for deciding whether an ONNX model can
+meet task-quality and runtime constraints after static INT8 post-training
+quantization (PTQ).
 
-> Status: early implementation. Metrics must come from real runs; example values are
-> never presented as measured results.
+> **Current scope:** single-input image classification, ONNX Runtime static PTQ,
+> paired FP32/INT8 evaluation, quality gates and audit reports. No real performance
+> claims are included in this repository; measurements are generated only from a
+> supplied model, dataset and execution environment.
 
-## Goals
-
-- Compare a floating-point reference model with a quantized candidate.
-- Keep calibration and evaluation datasets separate.
-- Track aggregate and slice-level task quality.
-- Record model size, runtime, latency distributions, memory and environment metadata.
-- Apply explicit quality gates and emit a machine-readable audit report.
-- Make experiments reproducible through versioned configuration and manifests.
-
-## Current implementation
-
-The first adapter targets ONNX Runtime static post-training quantization. The current
-increment delivers read-only ONNX intake: checker validation, SHA-256 provenance,
-graph/operator metadata, tensor interfaces and external-weight integrity metadata.
-PyTorch/TorchAO exporters and other runtimes remain separate future adapters.
-
-## Architecture
+## Decision workflow
 
 ```text
-                 Project config + dataset manifest
-                              |
-                              v
-  FP32 ONNX --> Intake validation --> Calibration dataset audit
-      |                                  |
-      |                                  v
-      |                       ONNX Runtime static PTQ
-      |                                  |
-      +---------------+-----------------+
-                      v
-             FP32 / INT8 evaluation
-                      |
-       +--------------+--------------+
-       |              |              |
-   Task metrics    Runtime       Slice metrics
-                  benchmarks
-       +--------------+--------------+
-                      v
-             Regression / quality gates
-                      |
-             JSON + HTML audit report
+FP32 ONNX
+   |
+   v
+Read-only model intake + SHA-256 provenance
+   |
+   v
+Dataset manifest audit (paths, hashes, duplicate/leakage checks)
+   |
+   v
+Deterministic calibration-only sample selection
+   |
+   v
+ONNX Runtime static PTQ (QDQ or QOperator)
+   |
+   v
+FP32 / INT8 evaluation on identical labelled records
+   |
+   v
+Accuracy regression + latency + model footprint
+   |
+   v
+Quality gates -> JSON + self-contained HTML report
 ```
 
-## Repository layout
+## Open-source foundations
 
-```text
-src/qca/
-  config.py           # Strict configuration and path validation
-  contracts.py        # Typed report and experiment contracts
-  datasets.py         # Dataset manifest and split-integrity audit
-  metrics.py          # Quality and latency metric primitives
-  onnx_intake.py      # ONNX validation and model provenance
-  reporting.py        # Deterministic JSON report serialization
-  cli.py              # Command-line entry point
-tests/
-  test_metrics.py
-  test_reporting.py
-  test_datasets.py
-  test_onnx_intake.py
-docs/
-  architecture.md
-  production-roadmap.md
-  onnx-model-intake.md
-```
+QCA deliberately integrates existing, maintained components rather than
+reimplementing model execution or quantization internals:
 
-## Quick start
+- **ONNX Runtime** performs static PTQ and runtime inference.
+  https://github.com/microsoft/onnxruntime
+- **ONNX Runtime quantization debugging helpers** instrument intermediate tensor
+  outputs, collect activations and match tensors for FP32/quantized divergence
+  analysis. QCA wraps its public `qdq_loss_debug` APIs.
+  https://github.com/microsoft/onnxruntime-inference-examples/tree/main/quantization/image_classification/cpu
+- **ONNX** validates and describes the interchange model format.
+  https://github.com/onnx/onnx
+- **Pillow** decodes and resizes calibration/evaluation images.
+  https://github.com/python-pillow/Pillow
 
-Python 3.10+ is recommended.
+QCA owns the audit contracts, deterministic dataset handling, reproducibility
+metadata, paired evaluation policy, quality gates and reports. It does not fork
+ONNX Runtime or claim to replace its quantization implementation.
+
+## Features
+
+- Read-only ONNX intake, checker validation, graph/operator metadata and model hash.
+- Dataset manifest with safe relative paths, file hashes and split leakage checks.
+- Explicit preprocessing contract with deterministic fingerprints.
+- Calibration-only stable sample selection and rewindable ORT data reader.
+- Static PTQ: QDQ/QOperator, MinMax/Entropy/Percentile, int8/uint8 choices,
+  per-channel and reduced-range settings.
+- Paired top-1 classification evaluation using identical sample IDs and ordering.
+- Per-class accuracy; p50/p95/p99 latency; throughput and model-size deltas.
+- Accuracy-drop and optional p95 latency gates.
+- Activation-level quantization-loss debugging via ONNX Runtime APIs.
+- Versioned JSON and standalone HTML audit reports, config snapshots and SHA-256 provenance.
+
+## Installation
+
+Python 3.10+:
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
+python -m pip install --upgrade pip
 python -m pip install -e ".[dev,onnx]"
-pytest
-qca --help
-qca inspect-model path/to/model.onnx
 ```
 
-The ONNX dependency is optional. Install the ONNX extra for model intake, quantization, evaluation and audit.
+The core metrics/report package can be installed without the ONNX extra. Model intake,
+PTQ, image evaluation and activation debugging require the ONNX dependencies.
 
-## Run a complete audit
-
-Create a YAML file using [configs/audit.example.yaml](configs/audit.example.yaml) as a template.
-Paths in the configuration are resolved relative to the YAML file. Provide:
-
-- A validated FP32 ONNX model.
-- A JSON dataset manifest and dataset root.
-- `calibration` records for PTQ and separate `validation` or `test` records for evaluation.
-- The exact model input name, dimensions, layout, color order and normalization.
-
-Example manifest:
-
-```json
-{
-  "dataset_name": "demo-classifier",
-  "samples": [
-    {"sample_id": "cal-0001", "path": "images/a.png", "split": "calibration"},
-    {"sample_id": "val-0001", "path": "images/b.png", "split": "validation", "label": "0"}
-  ]
-}
-```
-
-For a real classification dataset, every evaluation record must have an integer class-index
-label represented as a string (for example `"0"`, `"1"`). The model's output argmax is
-compared with that label. Ensure the label mapping matches the model training/export
-contract.
-
-Run:
+## Quick start
 
 ```bash
-qca validate-config configs/audit.yaml
-qca inspect-model path/to/model.onnx
-qca audit configs/audit.yaml
+ruff check .
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -v
+qca --help
+qca validate-config configs/audit.example.yaml
+qca inspect-model path/to/model.fp32.onnx
 ```
 
-Each run creates an immutable directory containing `model.int8.onnx`, `audit.json`,
-`audit.html`, and `config.snapshot.yaml`. The CLI exits non-zero on an execution error;
-a completed audit records `passed` or `failed` according to configured gates.
+The example config is a template. Replace its model, manifest and dataset paths
+with local assets before running a full audit:
 
-## Engineering principles
+```bash
+qca audit path/to/your-audit.yaml
+```
 
-1. No data leakage: calibration, validation, and test splits are distinct.
-2. No fabricated measurements: reports identify missing values as unavailable.
-3. Reproducibility: capture seeds, versions, hashes, quantization parameters, device and runtime provider.
-4. Quality before speed: a faster model that violates task-quality gates is a failed candidate.
-5. Hardware-aware interpretation: INT8 speedups are not assumed; actual target hardware must be benchmarked.
-6. Safe artifacts: never overwrite source models; write runs to unique output directories.
-7. Explainability: every gate failure includes the metric, observed value, threshold and relevant slice.
+The YAML file paths are resolved relative to the configuration file. The dataset
+manifest must include calibration records and a separate labelled validation or
+test split. See [the workflow guide](docs/end-to-end-workflow.md) and
+[manifest/calibration guide](docs/calibration-data-pipeline.md).
 
-## Scope boundaries
+## Debugging quantization loss
 
-The initial release focuses on image classification and ONNX Runtime CPU static PTQ.
-Detection, segmentation, NLP, CUDA-specific formats, QAT, mixed precision and
-target-specific accelerators are staged separately.
+Prepare intermediate-tensor instrumented model artifacts:
+
+```bash
+qca debug-quantization model.fp32.onnx model.int8.onnx --output-dir runs/debug
+```
+
+This CLI mode prepares artifacts; measured activation comparison requires passing
+a rewindable calibration reader through the Python API. See
+[quantization debugging](docs/quantization-debugging.md).
+
+## Example report artifacts
+
+Every successful execution writes a unique run directory:
+
+- `model.int8.onnx`: quantized candidate; the source model is never overwritten.
+- `audit.json`: versioned, machine-readable audit and gate outcomes.
+- `audit.html`: self-contained human-readable report.
+- `config.snapshot.yaml`: input configuration snapshot.
+
+An audit can complete with a **failed** quality gate: the report is still written
+so the regression can be inspected. Execution errors raise an exception and do
+not produce a passed report. Do not treat a failed gate as a deployment approval.
+
+## Measurement caveats
+
+Latency is synchronous per-image wall-clock model-call time on the selected
+ONNX Runtime provider. It is not power, memory bandwidth, sensor-to-actuator time,
+a hard real-time guarantee or a proxy for an unmeasured target device. INT8 is
+not guaranteed to be faster: provider/operator support and quantize/dequantize
+overhead matter. Always benchmark on the deployment target.
+
+Use validation for iterative policy decisions and reserve test for final confirmation.
+The current initial task evaluator is not a detection/segmentation evaluator. It
+does not profile power or accelerator memory, calculate slice confidence intervals,
+or provide a baseline registry.
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [End-to-end workflow](docs/end-to-end-workflow.md)
+- [Calibration data pipeline](docs/calibration-data-pipeline.md)
+- [ONNX model intake](docs/onnx-model-intake.md)
+- [Quantization debugging](docs/quantization-debugging.md)
+- [Production roadmap](docs/production-roadmap.md)
 
 ## License
 
