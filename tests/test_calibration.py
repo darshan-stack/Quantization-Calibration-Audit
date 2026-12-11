@@ -71,7 +71,8 @@ def test_reader_is_rewindable_and_reports_fingerprint(tmp_path):
     reader.rewind()
     second_pass = [reader.get_next(), reader.get_next()]
     assert reader.get_next() is None
-    assert reader.sample_ids == reader.sample_ids
+    assert len(reader.sample_ids) == 2
+    assert set(reader.sample_ids).issubset({f"cal-{index}" for index in range(4)})
     for left, right in zip(first_pass, second_pass, strict=True):
         np.testing.assert_array_equal(left["input"], right["input"])
     assert reader.summary()["preprocessing_fingerprint"] == spec.fingerprint()
