@@ -32,3 +32,35 @@ def test_activation_error_marks_non_finite_data_unavailable():
     metrics = _activation_error(np.array([np.nan]), np.array([0.0]))
     assert metrics["max_absolute_error"] is None
     assert metrics["normalized_rmse"] is None
+
+
+
+def test_activation_error_ranking_aggregates_by_tensor_and_sorts():
+    from qca.quantization_debug import _rank_activation_errors
+
+    ranked = _rank_activation_errors([
+        {
+            "tensor": "early",
+            "producer_op": "Conv",
+            "normalized_rmse": 0.2,
+            "mean_absolute_error": 0.1,
+        },
+        {
+            "tensor": "early",
+            "producer_op": "Conv",
+            "normalized_rmse": 0.4,
+            "mean_absolute_error": 0.2,
+        },
+        {
+            "tensor": "late",
+            "producer_op": "Relu",
+            "normalized_rmse": 0.1,
+            "mean_absolute_error": 0.05,
+        },
+    ])
+
+    assert [item["tensor"] for item in ranked] == ["early", "late"]
+    assert ranked[0]["producer_op"] == "Conv"
+    assert ranked[0]["sample_count"] == 2
+    assert ranked[0]["mean_normalized_rmse"] == pytest.approx(0.3)
+    assert ranked[0]["max_normalized_rmse"] == pytest.approx(0.4)
