@@ -185,7 +185,7 @@ def debug_quantization_loss(
         "activation_comparisons": errors[:sample_limit],
         "layer_error_ranking": _rank_activation_errors(errors),
         "matched_comparison_count": len(errors),
-        "matched_tensor_count": len(layer_ranking),
+        "matched_tensor_count": len(_rank_activation_errors(errors)),
         "interpretation": (
             "Layer ranking is based on normalized activation RMSE across the supplied "
             "calibration samples. It identifies numerical divergence, not causal "
