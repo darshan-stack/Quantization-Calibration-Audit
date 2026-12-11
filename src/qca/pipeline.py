@@ -13,7 +13,7 @@ import onnxruntime as ort
 
 from qca.calibration import DeterministicCalibrationDataReader, ImagePreprocessing
 from qca.config import AuditConfig
-from qca.contracts import ExperimentReport, MetricValue, QualityGate
+from qca.contracts import ExperimentReport, MetricValue, QualityGate, SliceResult
 from qca.datasets import DatasetManifest, audit_manifest
 from qca.evaluation import compare_evaluations, evaluate_classifier
 from qca.html_reporting import write_html_report
@@ -125,6 +125,38 @@ def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
     )
     comparison = compare_evaluations(fp32, int8)
 
+    # Slice comparisons are paired on the same manifest records. A mismatch is a
+    # pipeline integrity error, not a reason to silently drop a slice.
+    slice_results: list[SliceResult] = []
+    if fp32["slice_accuracy"].keys() != int8["slice_accuracy"].keys():
+        raise ValueError("FP32 and INT8 slice groups differ")
+    for slice_name in sorted(fp32["slice_accuracy"]):
+        float_slice = fp32["slice_accuracy"][slice_name]
+        int8_slice = int8["slice_accuracy"][slice_name]
+        if float_slice["count"] != int8_slice["count"]:
+            raise ValueError(f"FP32 and INT8 sample counts differ for slice {slice_name!r}")
+        slice_count = int8_slice["count"]
+        slice_drop_pp = (
+            float_slice["accuracy"] - int8_slice["accuracy"]
+        ) * 100.0
+        slice_results.append(
+            SliceResult(
+                name=slice_name,
+                count=slice_count,
+                metrics={
+                    "fp32_top1_accuracy": _metric(
+                        float_slice["accuracy"], "ratio", slice_count
+                    ),
+                    "int8_top1_accuracy": _metric(
+                        int8_slice["accuracy"], "ratio", slice_count
+                    ),
+                    "accuracy_drop": _metric(
+                        slice_drop_pp, "percentage_points", slice_count
+                    ),
+                },
+            )
+        )
+
     gates = [
         QualityGate(
             name="maximum_accuracy_drop",
@@ -219,6 +251,7 @@ def run_audit(config: AuditConfig, config_path: str | Path) -> Path:
             ),
         },
         gates=gates,
+        slices=slice_results,
         warnings=[
             "Initial evaluator: single-input image classification with integer class-index labels.",
             (
