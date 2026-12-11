@@ -4,8 +4,6 @@ The analysis is intentionally descriptive: it reports tensor distributions and
 quantization parameters present in the serialized graph. It does not claim to
 measure per-layer accuracy sensitivity or hardware execution coverage.
 """
-from __future__ import annotations
-
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
