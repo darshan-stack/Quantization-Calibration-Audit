@@ -6,17 +6,18 @@ import {
 import { Box, Cpu, Database } from "lucide-react";
 import type { QcaGraph, QcaGraphNode } from "../lib/api";
 
-function QcaNode({ data, selected }: NodeProps<QcaGraphNode>) {
-  const Icon = data.kind === "input" ? Box : data.kind === "initializer" ? Database : Cpu;
+function QcaNode({ data, selected }: NodeProps) {
+  const graphData = data as unknown as QcaGraphNode["data"];
+  const Icon = graphData.kind === "input" ? Box : graphData.kind === "initializer" ? Database : Cpu;
   return (
-    <article className={`graph-node ${data.kind} ${selected ? "selected" : ""}`}>
+    <article className={`graph-node ${graphData.kind} ${selected ? "selected" : ""}`}>
       <div className="node-topline">
-        <span className="node-kind"><Icon size={12} />{data.kind.toUpperCase()}</span>
-        {data.op_type && <span className="node-precision">{data.op_type}</span>}
+        <span className="node-kind"><Icon size={12} />{graphData.kind.toUpperCase()}</span>
+        {graphData.op_type && <span className="node-precision">{graphData.op_type}</span>}
       </div>
-      <div className="node-title">{data.label}</div>
-      <div className="node-detail">{data.detail}</div>
-      {data.outputs?.length ? <div className="node-meta"><span>OUT</span><span>{data.outputs.length} tensor(s)</span></div> : null}
+      <div className="node-title">{graphData.label}</div>
+      <div className="node-detail">{graphData.detail}</div>
+      {graphData.outputs?.length ? <div className="node-meta"><span>OUT</span><span>{graphData.outputs.length} tensor(s)</span></div> : null}
     </article>
   );
 }
@@ -42,7 +43,7 @@ export function GraphCanvas({ graph }: { graph: QcaGraph }) {
           fitViewOptions={{ padding: 0.18 }} minZoom={0.08} maxZoom={1.8}
           proOptions={{ hideAttribution: true }}>
           <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="#303238" />
-          <MiniMap pannable zoomable nodeColor={n => n.data.kind === "operator" ? "#3978ff" : "#b6f36b"} maskColor="rgba(16,17,20,.76)" />
+          <MiniMap pannable zoomable nodeColor={n => n.graphData.kind === "operator" ? "#3978ff" : "#b6f36b"} maskColor="rgba(16,17,20,.76)" />
           <Controls showInteractive={false} />
         </ReactFlow>
       </div>
