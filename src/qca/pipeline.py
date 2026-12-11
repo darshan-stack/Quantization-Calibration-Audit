@@ -156,6 +156,8 @@ def run_audit(
         provider=config.execution_provider,
         warmup_runs=config.warmup_runs,
         benchmark_runs=config.benchmark_runs,
+        intra_op_num_threads=config.intra_op_num_threads,
+        inter_op_num_threads=config.inter_op_num_threads,
     )
     comparison = compare_evaluations(fp32, int8)
 
