@@ -119,6 +119,7 @@ class DeterministicCalibrationDataReader(_CalibrationDataReader):
         self.preprocessing = preprocessing.validate_contract()
         self.samples = select_calibration_samples(manifest, limit=limit, seed=seed)
         self._index = 0
+        self.seed = seed
         self.sample_ids = [sample.sample_id for sample in self.samples]
         self.preprocessing_fingerprint = preprocessing.fingerprint()
 
@@ -148,7 +149,7 @@ class DeterministicCalibrationDataReader(_CalibrationDataReader):
         return {
             "sample_count": len(self.samples),
             "sample_ids": list(self.sample_ids),
-            "seed": None,  # The seed is captured below by constructor metadata in a later schema.
+            "seed": self.seed,
             "preprocessing_fingerprint": self.preprocessing_fingerprint,
             "split": "calibration",
         }
