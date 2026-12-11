@@ -76,8 +76,11 @@ drop (INT8 higher accuracy) passes the maximum-drop gate.
 
 ### Measurement limitations
 
-Latency is measured synchronously per image with Python wall-clock timing and includes
-the ONNX Runtime session call. It is not a hard real-time deadline, sensor-to-actuator
-latency, power measurement, or target-hardware guarantee. Record the exact provider and
-hardware context when comparing results. Use dedicated target hardware for deployment
-decisions.
+Latency is measured around each synchronous ONNX Runtime session call with Python's
+monotonic high-resolution clock. Preprocessing and warmup are excluded. p50/p95/p99 are
+calculated over every timed invocation (sample count × benchmark runs), not over one
+summary value per image. Throughput is the reciprocal of mean model-call latency and
+is therefore a single-stream estimate, not a concurrent-serving capacity measurement.
+It is not a hard real-time deadline, sensor-to-actuator latency, power measurement, or
+target-hardware guarantee. Record the exact provider and hardware context when comparing
+results. Use dedicated target hardware for deployment decisions.
