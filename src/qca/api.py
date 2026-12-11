@@ -283,14 +283,14 @@ def get_model_graph(model_id: str) -> dict[str, Any]:
             if value.name in {item.name for item in graph.initializer}:
                 continue
             node_id = f"input-{index}"
-            nodes.append({"id": node_id, "type": "default", "position": {"x": 0, "y": index * 105},
+            nodes.append({"id": node_id, "type": "qca", "position": {"x": 0, "y": index * 105},
                           "data": {"label": f"INPUT · {value.name}", "kind": "input",
                                    "detail": tensor_label(value.name), "tensor": value.name}})
             producer[value.name] = node_id
 
         for index, value in enumerate(graph.initializer):
             node_id = f"initializer-{index}"
-            nodes.append({"id": node_id, "type": "default",
+            nodes.append({"id": node_id, "type": "qca",
                           "position": {"x": 0, "y": (len(nodes) + index) * 90},
                           "data": {"label": f"WEIGHT · {value.name}", "kind": "initializer",
                                    "detail": tensor_label(value.name), "tensor": value.name}})
@@ -311,7 +311,7 @@ def get_model_graph(model_id: str) -> dict[str, Any]:
             outputs = [name for name in op.output if name]
             nodes.append({
                 "id": node_id,
-                "type": "default",
+                "type": "qca",
                 "position": {"x": (index + 1) * 245, "y": (index % 4) * 135},
                 "data": {"label": op.name or f"{op.op_type} · {index + 1}",
                          "kind": "operator", "op_type": op.op_type,
