@@ -98,7 +98,7 @@ def select_calibration_samples(
     ordered = sorted(
         candidates,
         key=lambda sample: hashlib.sha256(
-            f"{seed}\0{sample.sample_id}".encode("utf-8")
+            f"{seed}\0{sample.sample_id}".encode()
         ).hexdigest(),
     )
     return ordered[:limit]
