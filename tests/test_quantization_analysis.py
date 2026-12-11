@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 import onnx
 from onnx import TensorProto, helper, numpy_helper
 
@@ -69,7 +70,7 @@ def test_analyze_quantization_graph_reports_weight_distribution_and_qparams(tmp_
     parameter = result["qdq_parameters"][0]
     assert parameter["is_weight"] is True
     assert parameter["scale_count"] == 1
-    assert parameter["scale_min"] == 0.1
+    assert parameter["scale_min"] == pytest.approx(0.1)
     assert parameter["zero_point_min"] == 0
     assert result["operator_quantization_coverage"]["qdq_adjacent_operator_counts"] == {
         "MatMul": 1
