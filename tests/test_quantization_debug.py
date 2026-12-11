@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 
+from qca.config import AuditConfig
 from qca.quantization_debug import _activation_error
 
 
@@ -64,3 +65,10 @@ def test_activation_error_ranking_aggregates_by_tensor_and_sorts():
     assert ranked[0]["sample_count"] == 2
     assert ranked[0]["mean_normalized_rmse"] == pytest.approx(0.3)
     assert ranked[0]["max_normalized_rmse"] == pytest.approx(0.4)
+
+
+
+def test_activation_debug_is_opt_in_and_rejects_negative_sample_count():
+    assert AuditConfig().activation_debug_samples == 0
+    with pytest.raises(ValueError):
+        AuditConfig(activation_debug_samples=-1)
