@@ -23,6 +23,7 @@ from qca.onnx_intake import inspect_onnx_model
 from qca.provenance import build_provenance
 from qca.quantization import quantize_onnx_model, validate_quantization_opset
 from qca.quantization_analysis import analyze_quantization_graph
+from qca.quantization_debug import debug_quantization_loss
 from qca.reporting import write_json_report
 from qca.representativeness import audit_calibration_representativeness
 
@@ -132,6 +133,25 @@ def run_audit(
     )
     progress("quantizing", 40, "Running ONNX Runtime static post-training quantization")
     quantization = quantize_onnx_model(source, quantized_path, reader, config)
+
+    activation_debug: dict[str, Any] = {"status": "disabled"}
+    if config.activation_debug_samples > 0:
+        try:
+            activation_debug = debug_quantization_loss(
+                source,
+                quantized_path,
+                output / "activation-debug",
+                reader=reader,
+                sample_limit=config.activation_debug_samples,
+            )
+        except (ValueError, RuntimeError, OSError, ImportError) as exc:
+            activation_debug = {
+                "status": "unavailable",
+                "error": str(exc),
+                "interpretation": (
+                    "Activation diagnostics failed; primary FP32/INT8 audit continues."
+                ),
+            }
 
     progress("evaluating", 65, "Evaluating FP32 and INT8 models on the same split")
     fp32 = evaluate_classifier(
@@ -317,6 +337,7 @@ def run_audit(
             "provenance": provenance,
             "paired_prediction_analysis": comparison["paired_prediction_analysis"],
             "quantization_intelligence": quantization_intelligence,
+            "activation_debug": activation_debug,
             "statistical_interpretation": (
                 "Wilson score intervals are marginal accuracy intervals; exact McNemar "
                 "uses paired correctness discordances. Neither alone establishes "
@@ -349,6 +370,7 @@ def run_audit(
             "int8": int8,
             "comparison": comparison,
             "quantization_intelligence": quantization_intelligence,
+            "activation_debug": activation_debug,
         },
         output / "audit.html",
     )
