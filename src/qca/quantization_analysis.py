@@ -5,8 +5,8 @@ quantization parameters present in the serialized graph. It does not claim to
 measure per-layer accuracy sensitivity or hardware execution coverage.
 """
 import collections
-from pathlib import Path
-from typing import Any
+import pathlib
+import typing
 
 import numpy as np
 
@@ -24,7 +24,7 @@ _QUANTIZED_OPS = {
 }
 
 
-def _load(path: str | Path) -> tuple[Any, Any]:
+def _load(path: str | Path) -> tuple[typing.Any, typing.Any]:
     try:
         import onnx
     except ImportError as exc:  # pragma: no cover
@@ -37,14 +37,14 @@ def _load(path: str | Path) -> tuple[Any, Any]:
         raise ValueError(f"Could not load ONNX graph for quantization analysis: {exc}") from exc
 
 
-def _array(tensor: Any, numpy_helper: Any) -> np.ndarray | None:
+def _array(tensor: typing.Any, numpy_helper: typing.Any) -> np.ndarray | None:
     try:
         return np.asarray(numpy_helper.to_array(tensor))
     except Exception:
         return None
 
 
-def _distribution(array: np.ndarray) -> dict[str, Any]:
+def _distribution(array: np.ndarray) -> dict[str, typing.Any]:
     values = np.asarray(array, dtype=np.float64).reshape(-1)
     finite = values[np.isfinite(values)]
     if finite.size == 0:
@@ -72,7 +72,7 @@ def _distribution(array: np.ndarray) -> dict[str, Any]:
     }
 
 
-def _attribute_int(node: Any, name: str, onnx: Any) -> int | None:
+def _attribute_int(node: typing.Any, name: str, onnx: typing.Any) -> int | None:
     for attribute in node.attribute:
         if attribute.name == name:
             try:
@@ -83,8 +83,8 @@ def _attribute_int(node: Any, name: str, onnx: Any) -> int | None:
 
 
 def analyze_quantization_graph(
-    source_model: str | Path,
-    quantized_model: str | Path,
+    source_model: str | pathlib.Path,
+    quantized_model: str | pathlib.Path,
     *,
     max_weight_tensors: int = 200,
 ) -> dict[str, Any]:
@@ -244,7 +244,7 @@ def _sha256(path: str | Path) -> str:
     import hashlib
 
     digest = hashlib.sha256()
-    with Path(path).open("rb") as handle:
+    with pathlib.Path(path).open("rb") as handle:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
