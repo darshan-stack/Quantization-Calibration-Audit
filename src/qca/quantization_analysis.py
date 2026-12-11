@@ -4,9 +4,7 @@ The analysis is intentionally descriptive: it reports tensor distributions and
 quantization parameters present in the serialized graph. It does not claim to
 measure per-layer accuracy sensitivity or hardware execution coverage.
 """
-from __future__ import annotations
-
-import collections
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -124,7 +122,7 @@ def analyze_quantization_graph(
         })
 
     quantized_initializers = {item.name: item for item in quantized.graph.initializer}
-    consumer_by_tensor: dict[str, list[Any]] = collections.defaultdict(list)
+    consumer_by_tensor: dict[str, list[Any]] = defaultdict(list)
     for node in quantized.graph.node:
         for input_name in node.input:
             if input_name:
@@ -178,16 +176,16 @@ def analyze_quantization_graph(
             "consumer_operators": sorted({item.op_type for item in weight_consumers}),
         })
 
-    source_operator_counts = collections.Counter(node.op_type for node in source.graph.node)
-    quantized_operator_counts = collections.Counter(node.op_type for node in quantized.graph.node)
+    source_operator_counts = Counter(node.op_type for node in source.graph.node)
+    quantized_operator_counts = Counter(node.op_type for node in quantized.graph.node)
     qdq_outputs = {
         output
         for node in quantized.graph.node
         if node.op_type in {"DequantizeLinear", "QuantizeLinear"}
         for output in node.output
     }
-    quantized_compute_counts: collections.Counter[str] = collections.Counter()
-    unquantized_compute_counts: collections.Counter[str] = collections.Counter()
+    quantized_compute_counts: Counter[str] = Counter()
+    unquantized_compute_counts: Counter[str] = Counter()
     for node in quantized.graph.node:
         if node.op_type in {"QuantizeLinear", "DequantizeLinear"}:
             continue
