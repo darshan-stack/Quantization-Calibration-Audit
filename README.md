@@ -60,6 +60,7 @@ ONNX Runtime or claim to replace its quantization implementation.
 
 - Read-only ONNX intake, checker validation, model hash, live operator graph, tensor connectivity and inferred intermediate tensor metadata.
 - Classifier model/dataset preflight for input dtype/layout/shape, output class count, class-index label ranges, calibration/evaluation splits and dataset integrity.
+- COCO bbox annotation preflight with image-path containment, category/reference validation, box geometry checks, image/annotation hashes and xywh-to-xyxy conversion; this is not yet detector inference.
 - Non-destructive ONNX preprocessing: shape-inferred and ORT graph-optimized artifacts, source/derived hashes, operator counts and graph deltas.
 - Dataset manifest with safe relative paths, file hashes and split leakage checks.
 - Explicit preprocessing contract with deterministic fingerprints.
@@ -99,6 +100,7 @@ qca validate-config configs/audit.example.yaml
 qca inspect-model path/to/model.fp32.onnx
 qca preprocess-model path/to/model.fp32.onnx --output-dir runs/preprocess
 qca validate-model path/to/audit.yaml
+qca validate-detection-dataset annotations/instances_val.json --image-root images/val
 ```
 
 `preprocess-model` writes two derived artifacts without modifying the source:
@@ -176,6 +178,7 @@ A React + TypeScript frontend and FastAPI execution service live in [`apps/web`]
 - [Calibration data pipeline](docs/calibration-data-pipeline.md)
 - [ONNX model intake](docs/onnx-model-intake.md)
 - [Quantization debugging](docs/quantization-debugging.md)
+- [COCO detection dataset contract](docs/coco-detection-dataset.md)
 - [Production roadmap](docs/production-roadmap.md)
 - [Engineering reference: NVIDIA, Intel and ONNX Runtime](docs/ENGINEERING_REFERENCE.md)
 
