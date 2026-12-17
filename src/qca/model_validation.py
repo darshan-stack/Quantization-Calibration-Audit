@@ -143,8 +143,14 @@ def validate_classifier_contract(
             "unobserved_class_indices": sorted(set(range(class_count)) - labels),
         },
         "limitations": [
-            "This preflight verifies tensor and label compatibility, not semantic class-name ordering.",
-            "Preprocessing values must still match the model's documented training/export pipeline.",
+            (
+                "This preflight verifies tensor and label compatibility, not semantic "
+                "class-name ordering."
+            ),
+            (
+                "Preprocessing values must still match the model's documented "
+                "training/export pipeline."
+            ),
             (
                 "Only image classification is supported by the current evaluator; "
                 "detection and segmentation require task-specific evaluators."
