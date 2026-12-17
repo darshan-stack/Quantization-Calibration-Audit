@@ -26,7 +26,9 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def load_coco_detection_dataset(annotation_path: str | Path, image_root: str | Path) -> dict[str, Any]:
+def load_coco_detection_dataset(
+    annotation_path: str | Path, image_root: str | Path
+) -> dict[str, Any]:
     """Validate COCO images/categories/annotations and normalize xywh boxes to xyxy.
 
     Crowd annotations are rejected because the current metric core has no
@@ -117,7 +119,9 @@ def load_coco_detection_dataset(annotation_path: str | Path, image_root: str | P
             annotation.get("category_id"), field=f"annotations[{index}].category_id"
         )
         if image_id not in image_by_id:
-            raise DetectionDatasetError(f"annotations[{index}] references unknown image id {image_id}")
+            raise DetectionDatasetError(
+                f"annotations[{index}] references unknown image id {image_id}"
+            )
         if category_id not in category_by_id:
             raise DetectionDatasetError(
                 f"annotations[{index}] references unknown category id {category_id}"
@@ -136,11 +140,15 @@ def load_coco_detection_dataset(annotation_path: str | Path, image_root: str | P
         if not all(math.isfinite(value) for value in (x, y, box_width, box_height)):
             raise DetectionDatasetError(f"annotations[{index}].bbox values must be finite")
         if x < 0 or y < 0 or box_width <= 0 or box_height <= 0:
-            raise DetectionDatasetError(f"annotations[{index}].bbox must have positive in-image area")
+            raise DetectionDatasetError(
+                f"annotations[{index}].bbox must have positive in-image area"
+            )
         image = image_by_id[image_id]
         x2, y2 = x + box_width, y + box_height
         if x2 > image["width"] or y2 > image["height"]:
-            raise DetectionDatasetError(f"annotations[{index}].bbox extends outside image {image_id}")
+            raise DetectionDatasetError(
+                f"annotations[{index}].bbox extends outside image {image_id}"
+            )
         ground_truth.append({
             "image_id": str(image_id), "class_id": category_id,
             "box": [x, y, x2, y2],
