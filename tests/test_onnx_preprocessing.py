@@ -25,6 +25,8 @@ def _write_model(path):
         producer_name="qca-tests",
         opset_imports=[helper.make_opsetid("", 13)],
     )
+    # Keep the fixture within the IR range supported by the pinned ORT CI wheel.
+    model.ir_version = 10
     onnx.save(model, path)
 
 
