@@ -59,6 +59,7 @@ ONNX Runtime or claim to replace its quantization implementation.
 ## Features
 
 - Read-only ONNX intake, checker validation, model hash, live operator graph, tensor connectivity and inferred intermediate tensor metadata.
+- Non-destructive ONNX preprocessing: shape-inferred and ORT graph-optimized artifacts, source/derived hashes, operator counts and graph deltas.
 - Dataset manifest with safe relative paths, file hashes and split leakage checks.
 - Explicit preprocessing contract with deterministic fingerprints.
 - Calibration-only stable sample selection and rewindable ORT data reader.
@@ -95,7 +96,16 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -v
 qca --help
 qca validate-config configs/audit.example.yaml
 qca inspect-model path/to/model.fp32.onnx
+qca preprocess-model path/to/model.fp32.onnx --output-dir runs/preprocess
 ```
+
+`preprocess-model` writes two derived artifacts without modifying the source:
+`model.shape-inferred.onnx` and `model.ort-optimized.onnx`, plus a
+`preprocessing.json` report containing artifact hashes, graph/operator counts,
+runtime versions and the requested execution provider. Use `--provider` to select
+an installed ONNX Runtime execution provider. Provider selection during graph
+optimization does not prove that every node executes on that provider at inference
+time. Evaluate each derived graph for accuracy and latency before deployment.
 
 The example config is a template. Replace its model, manifest and dataset paths
 with local assets before running a full audit:
@@ -112,7 +122,6 @@ test split. See [the workflow guide](docs/end-to-end-workflow.md) and
 ## Quantization intelligence and debugging
 
 Every audit includes static ONNX graph diagnostics in `diagnostics.quantization_intelligence`. To collect measured intermediate activation differences on a bounded calibration subset, set `activation_debug_samples` to a positive integer in the audit YAML. The default `0` keeps this more expensive diagnostic disabled. See [quantization intelligence](docs/quantization-intelligence.md) and [quantization debugging](docs/quantization-debugging.md).
-
 
 Prepare intermediate-tensor instrumented model artifacts:
 
@@ -164,11 +173,11 @@ A React + TypeScript frontend and FastAPI execution service live in [`apps/web`]
 - [ONNX model intake](docs/onnx-model-intake.md)
 - [Quantization debugging](docs/quantization-debugging.md)
 - [Production roadmap](docs/production-roadmap.md)
+- [Engineering reference: NVIDIA, Intel and ONNX Runtime](docs/ENGINEERING_REFERENCE.md)
 
 ## License
 
 MIT.
-
 
 ## Runtime execution profiling
 

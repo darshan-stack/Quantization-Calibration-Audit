@@ -7,6 +7,7 @@ import json
 
 from qca.config import load_config
 from qca.onnx_intake import inspect_onnx_model
+from qca.onnx_preprocessing import preprocess_onnx_model
 from qca.pipeline import run_audit
 from qca.quantization_debug import debug_quantization_loss
 
@@ -28,6 +29,18 @@ def main() -> None:
         "--no-checker",
         action="store_true",
         help="Skip ONNX checker validation (not recommended)",
+    )
+
+    preprocess_parser = subparsers.add_parser(
+        "preprocess-model",
+        help="Create non-destructive shape-inferred and ONNX Runtime-optimized artifacts",
+    )
+    preprocess_parser.add_argument("model", help="Path to the source .onnx model")
+    preprocess_parser.add_argument("--output-dir", required=True)
+    preprocess_parser.add_argument(
+        "--provider",
+        default="CPUExecutionProvider",
+        help="ONNX Runtime execution provider used to create the optimized graph",
     )
 
     audit_parser = subparsers.add_parser(
@@ -55,6 +68,13 @@ def main() -> None:
     elif args.command == "inspect-model":
         manifest = inspect_onnx_model(args.model, run_checker=not args.no_checker)
         print(json.dumps(manifest.model_dump(mode="json"), indent=2))
+    elif args.command == "preprocess-model":
+        result = preprocess_onnx_model(
+            args.model,
+            args.output_dir,
+            provider=args.provider,
+        )
+        print(json.dumps(result, indent=2))
     elif args.command == "debug-quantization":
         result = debug_quantization_loss(
             args.float_model,
