@@ -21,6 +21,7 @@ from qca.datasets import DatasetManifest, audit_manifest
 from qca.evaluation import compare_evaluations, evaluate_classifier
 from qca.html_reporting import write_html_report
 from qca.onnx_intake import inspect_onnx_model
+from qca.model_validation import validate_classifier_contract
 from qca.provenance import build_provenance
 from qca.quantization import quantize_onnx_model, validate_quantization_opset
 from qca.quantization_analysis import analyze_quantization_graph
@@ -89,6 +90,12 @@ def run_audit(
     dataset_summary = audit_manifest(manifest, root)
     preprocessing = ImagePreprocessing.model_validate(config.preprocessing)
     model_manifest = inspect_onnx_model(source)
+    model_contract = validate_classifier_contract(
+        model_manifest,
+        manifest,
+        preprocessing,
+        evaluation_split=config.evaluation_split,
+    )
     validate_quantization_opset(source, per_channel=config.per_channel)
 
     # Validate the evaluation split before creating any artifacts.
@@ -352,6 +359,7 @@ def run_audit(
         gates=gates,
         slices=slice_results,
         diagnostics={
+            "model_contract": model_contract,
             "provenance": provenance,
             "paired_prediction_analysis": comparison["paired_prediction_analysis"],
             "quantization_intelligence": quantization_intelligence,
