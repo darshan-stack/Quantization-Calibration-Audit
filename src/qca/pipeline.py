@@ -1,5 +1,7 @@
 """End-to-end classification audit orchestration."""
 
+# ruff: noqa: I001
+
 from __future__ import annotations
 
 import hashlib
