@@ -4,15 +4,14 @@ from __future__ import annotations
 
 import argparse
 import json
-
 from pathlib import Path
 
 from qca.calibration import ImagePreprocessing
 from qca.config import load_config
 from qca.datasets import audit_manifest
+from qca.model_validation import validate_classifier_contract
 from qca.onnx_intake import inspect_onnx_model
 from qca.onnx_preprocessing import preprocess_onnx_model
-from qca.model_validation import validate_classifier_contract
 from qca.pipeline import load_dataset_manifest, run_audit
 from qca.quantization_debug import debug_quantization_loss
 
