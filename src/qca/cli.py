@@ -5,10 +5,15 @@ from __future__ import annotations
 import argparse
 import json
 
+from pathlib import Path
+
+from qca.calibration import ImagePreprocessing
 from qca.config import load_config
+from qca.datasets import audit_manifest
 from qca.onnx_intake import inspect_onnx_model
 from qca.onnx_preprocessing import preprocess_onnx_model
-from qca.pipeline import run_audit
+from qca.model_validation import validate_classifier_contract
+from qca.pipeline import load_dataset_manifest, run_audit
 from qca.quantization_debug import debug_quantization_loss
 
 
@@ -43,6 +48,12 @@ def main() -> None:
         help="ONNX Runtime execution provider used to create the optimized graph",
     )
 
+    model_validation_parser = subparsers.add_parser(
+        "validate-model",
+        help="Preflight ONNX classifier I/O, preprocessing and dataset labels",
+    )
+    model_validation_parser.add_argument("config", help="Path to YAML audit configuration")
+
     audit_parser = subparsers.add_parser(
         "audit", help="Run the complete FP32-to-INT8 classification audit"
     )
@@ -61,6 +72,22 @@ def main() -> None:
     if args.command == "validate-config":
         config = load_config(args.config)
         print(json.dumps(config.model_dump(mode="json"), indent=2, default=str))
+    elif args.command == "validate-model":
+        config = load_config(args.config)
+        config_path = Path(args.config).expanduser().resolve(strict=True)
+        base = config_path.parent
+        model = inspect_onnx_model((base / config.model_path).resolve(strict=True))
+        manifest_path = (base / config.dataset_manifest).resolve(strict=True)
+        dataset_root = (base / config.dataset_root).resolve(strict=True)
+        manifest = load_dataset_manifest(manifest_path)
+        dataset_summary = audit_manifest(manifest, dataset_root)
+        contract = validate_classifier_contract(
+            model,
+            manifest,
+            ImagePreprocessing.model_validate(config.preprocessing),
+            evaluation_split=config.evaluation_split,
+        )
+        print(json.dumps({**contract, "dataset_integrity": dataset_summary}, indent=2))
     elif args.command == "audit":
         config = load_config(args.config)
         report_path = run_audit(config, args.config)
