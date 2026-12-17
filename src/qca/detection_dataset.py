@@ -77,12 +77,13 @@ def load_coco_detection_dataset(annotation_path: str | Path, image_root: str | P
         if normalized in seen_paths:
             raise DetectionDatasetError(f"Duplicate image path: {filename}")
         seen_paths.add(normalized)
+        candidate = (root / relative).resolve(strict=False)
+        if not candidate.is_relative_to(root):
+            raise DetectionDatasetError(f"Image path escapes image root: {filename}")
         try:
-            resolved = (root / relative).resolve(strict=True)
+            resolved = candidate.resolve(strict=True)
         except OSError as exc:
             raise DetectionDatasetError(f"Image file is missing: {filename}") from exc
-        if not resolved.is_relative_to(root):
-            raise DetectionDatasetError(f"Image path escapes image root: {filename}")
         if not resolved.is_file():
             raise DetectionDatasetError(f"Image path is not a file: {filename}")
         image_by_id[image_id] = {
