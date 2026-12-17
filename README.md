@@ -95,7 +95,18 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -v
 qca --help
 qca validate-config configs/audit.example.yaml
 qca inspect-model path/to/model.fp32.onnx
+qca validate-dataset path/to/manifest.json path/to/dataset --evaluation-split validation
 ```
+
+Before starting an audit, validate the dataset manifest and its referenced files:
+
+```bash
+qca validate-dataset path/to/manifest.json path/to/dataset --evaluation-split validation
+```
+
+This checks manifest structure, sample paths, file existence, duplicate/cross-split content,
+calibration sample presence and integer labels on the selected evaluation split. It does
+not decode image pixels; use the API's ZIP preflight for archive-level image decoding checks.
 
 The example config is a template. Replace its model, manifest and dataset paths
 with local assets before running a full audit:
