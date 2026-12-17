@@ -145,6 +145,9 @@ def validate_classifier_contract(
         "limitations": [
             "This preflight verifies tensor and label compatibility, not semantic class-name ordering.",
             "Preprocessing values must still match the model's documented training/export pipeline.",
-            "Only image classification is supported by the current evaluator; detection and segmentation require task-specific evaluators.",
+            (
+                "Only image classification is supported by the current evaluator; "
+                "detection and segmentation require task-specific evaluators."
+            ),
         ],
     }
