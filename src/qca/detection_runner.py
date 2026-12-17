@@ -143,7 +143,9 @@ def evaluate_yolov8_onnx_detection(
     if input_name is not None and input_name != input_meta.name:
         raise DetectionRunnerError(f"input_name {input_name!r} does not match {input_meta.name!r}")
     if output_name is not None and output_name != output_meta.name:
-        raise DetectionRunnerError(f"output_name {output_name!r} does not match {output_meta.name!r}")
+        raise DetectionRunnerError(
+            f"output_name {output_name!r} does not match {output_meta.name!r}"
+        )
     if input_meta.type != "tensor(float)":
         raise DetectionRunnerError(f"Expected float32 input, found {input_meta.type}")
     if output_meta.type != "tensor(float)":
@@ -265,11 +267,23 @@ def evaluate_yolov8_onnx_detection(
         "prediction_count": len(predictions),
         "limitations": [
             "Only a single-input, single-output float32 YOLOv8 raw detection export is supported.",
-            "The declared output layout, class-channel order and post-sigmoid score contract must be verified against the exact export.",
-            "Images are stretched to the model input size; letterbox preprocessing is not implemented.",
+            (
+                "The declared output layout, class-channel order and post-sigmoid score "
+                "contract must be verified against the exact export."
+            ),
+            (
+                "Images are stretched to the model input size; letterbox preprocessing "
+                "is not implemented."
+            ),
             "Only single-IoU mAP is reported; this is not COCO mAP@[.50:.95].",
-            "Latency excludes image decoding and preprocessing; throughput is single-stream session.run throughput.",
-            "Only the selected execution provider is requested; provider assignment must be inspected before hardware claims.",
+            (
+                "Latency excludes image decoding and preprocessing; throughput is "
+                "single-stream session.run throughput."
+            ),
+            (
+                "Only the selected execution provider is requested; provider assignment "
+                "must be inspected before hardware claims."
+            ),
         ],
     }
 
@@ -313,8 +327,14 @@ def evaluate_yolov8_onnx_pair(
                                  - fp32["model"]["size_bytes"]),
         },
         "limitations": [
-            "This paired evaluator does not quantize models; it compares supplied FP32 and INT8 ONNX artifacts.",
-            "A fair comparison requires equivalent model semantics and an explicitly verified export contract.",
+            (
+                "This paired evaluator does not quantize models; it compares supplied "
+                "FP32 and INT8 ONNX artifacts."
+            ),
+            (
+                "A fair comparison requires equivalent model semantics and an "
+                "explicitly verified export contract."
+            ),
             "Single-IoU mAP is not COCO mAP@[.50:.95].",
         ],
     }
