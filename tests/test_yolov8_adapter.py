@@ -3,7 +3,9 @@ import numpy as np
 import pytest
 
 from qca.detector_adapters.yolov8 import (
-    DetectorOutputError, class_aware_nms, decode_yolov8_raw_output,
+    DetectorOutputError,
+    class_aware_nms,
+    decode_yolov8_raw_output,
 )
 
 
