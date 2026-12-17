@@ -97,6 +97,7 @@ qca --help
 qca validate-config configs/audit.example.yaml
 qca inspect-model path/to/model.fp32.onnx
 qca preprocess-model path/to/model.fp32.onnx --output-dir runs/preprocess
+qca optimize configs/audit.example.yaml --output-dir runs/search --max-candidates 8
 ```
 
 `preprocess-model` writes two derived artifacts without modifying the source:
@@ -106,6 +107,30 @@ runtime versions and the requested execution provider. Use `--provider` to selec
 an installed ONNX Runtime execution provider. Provider selection during graph
 optimization does not prove that every node executes on that provider at inference
 time. Evaluate each derived graph for accuracy and latency before deployment.
+
+## Bounded optimization search
+
+Run a validation-only candidate search over the PTQ settings already supported by
+QCA:
+
+~~~bash
+qca optimize path/to/audit.yaml --output-dir runs/search --max-candidates 8
+~~~
+
+The search generates a deterministic, bounded set of immutable candidate
+configurations from QDQ/QOperator, MinMax/Entropy/Percentile, signed/unsigned
+activation and weight types, per-channel and reduced-range settings. Each
+candidate is evaluated through the existing FP32/INT8 audit pipeline. Candidates
+that fail any configured quality gate are excluded from selection. The report
+records candidate configs, audit paths, metrics, failures and the Pareto frontier
+for accuracy, INT8 p95 latency and quantized model size.
+
+The command requires evaluation_split=validation; it refuses to optimize on
+the test split. The recommended candidate is a validation-stage result, not a
+deployment guarantee. Each candidate is benchmarked once by its audit run, so
+repeat finalist runs on the target device before making a deployment decision.
+The search writes optimization-search.json and does not overwrite an existing
+search output directory.
 
 The example config is a template. Replace its model, manifest and dataset paths
 with local assets before running a full audit:
