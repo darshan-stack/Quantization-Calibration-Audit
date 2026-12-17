@@ -8,6 +8,7 @@ import json
 from qca.config import load_config
 from qca.onnx_intake import inspect_onnx_model
 from qca.onnx_preprocessing import preprocess_onnx_model
+from qca.optimization_search import run_optimization_search
 from qca.pipeline import run_audit
 from qca.quantization_debug import debug_quantization_loss
 
@@ -48,6 +49,13 @@ def main() -> None:
     )
     audit_parser.add_argument("config", help="Path to YAML audit configuration")
 
+    search_parser = subparsers.add_parser(
+        "optimize", help="Run a bounded, validation-only PTQ candidate search"
+    )
+    search_parser.add_argument("config", help="Path to YAML audit configuration")
+    search_parser.add_argument("--output-dir", required=True)
+    search_parser.add_argument("--max-candidates", type=int, default=8)
+
     debug_parser = subparsers.add_parser(
         "debug-quantization",
         help="Instrument FP32 and INT8 graphs or compare activations with a reader",
@@ -73,6 +81,13 @@ def main() -> None:
             args.model,
             args.output_dir,
             provider=args.provider,
+        )
+        print(json.dumps(result, indent=2))
+    elif args.command == "optimize":
+        result = run_optimization_search(
+            args.config,
+            args.output_dir,
+            max_candidates=args.max_candidates,
         )
         print(json.dumps(result, indent=2))
     elif args.command == "debug-quantization":
