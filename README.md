@@ -61,7 +61,7 @@ ONNX Runtime or claim to replace its quantization implementation.
 - Read-only ONNX intake, checker validation, model hash, live operator graph, tensor connectivity and inferred intermediate tensor metadata.
 - Classifier model/dataset preflight for input dtype/layout/shape, output class count, class-index label ranges, calibration/evaluation splits and dataset integrity.
 - COCO bbox annotation preflight with image-path containment, category/reference validation, box geometry checks, image/annotation hashes and xywh-to-xyxy conversion.
-- Explicit YOLOv8 raw ONNX output decoder for declared BCN/BNC layouts, class-index mapping, inverse resize/letterbox coordinates and class-aware NMS; not yet an ONNX Runtime detector runner.
+- Explicit YOLOv8 raw ONNX decoder plus ONNX Runtime paired FP32/INT8 detection evaluation for declared BCN/BNC exports, COCO bbox metrics, provenance and session-call latency; stretch preprocessing only.
 - Non-destructive ONNX preprocessing: shape-inferred and ORT graph-optimized artifacts, source/derived hashes, operator counts and graph deltas.
 - Dataset manifest with safe relative paths, file hashes and split leakage checks.
 - Explicit preprocessing contract with deterministic fingerprints.
@@ -102,6 +102,7 @@ qca inspect-model path/to/model.fp32.onnx
 qca preprocess-model path/to/model.fp32.onnx --output-dir runs/preprocess
 qca validate-model path/to/audit.yaml
 qca validate-detection-dataset annotations/instances_val.json --image-root images/val
+qca evaluate-detection-pair model.fp32.onnx model.int8.onnx annotations/instances_val.json --image-root images/val --layout BCN --category-ids 1,2,3 --input-width 640 --input-height 640 --output runs/detection-pair.json
 ```
 
 `preprocess-model` writes two derived artifacts without modifying the source:
@@ -164,9 +165,7 @@ INT8 is not guaranteed to be faster: provider/operator support and
 quantize/dequantize overhead matter. Always benchmark on the deployment target.
 
 Use validation for iterative policy decisions and reserve test for final confirmation.
-The current initial task evaluator is not a detection/segmentation evaluator. It
-does not profile power or accelerator memory, calculate slice confidence intervals,
-or provide a baseline registry.
+The initial classification evaluator remains task-specific. A separate YOLOv8 raw-output detection path reports single-IoU AP and does not yet support segmentation. Neither evaluator profiles power or accelerator memory, calculates slice confidence intervals, or provides a baseline registry.
 
 ## Experimental web laboratory
 
@@ -181,6 +180,7 @@ A React + TypeScript frontend and FastAPI execution service live in [`apps/web`]
 - [Quantization debugging](docs/quantization-debugging.md)
 - [COCO detection dataset contract](docs/coco-detection-dataset.md)
 - [YOLOv8 raw ONNX output adapter](docs/yolov8-onnx-adapter.md)
+- [YOLOv8 ONNX Runtime detection evaluation](docs/yolov8-onnx-detection-runner.md)
 - [Production roadmap](docs/production-roadmap.md)
 - [Engineering reference: NVIDIA, Intel and ONNX Runtime](docs/ENGINEERING_REFERENCE.md)
 
