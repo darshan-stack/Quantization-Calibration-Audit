@@ -59,6 +59,7 @@ ONNX Runtime or claim to replace its quantization implementation.
 ## Features
 
 - Read-only ONNX intake, checker validation, model hash, live operator graph, tensor connectivity and inferred intermediate tensor metadata.
+- Classifier model/dataset preflight for input dtype/layout/shape, output class count, class-index label ranges, calibration/evaluation splits and dataset integrity.
 - Non-destructive ONNX preprocessing: shape-inferred and ORT graph-optimized artifacts, source/derived hashes, operator counts and graph deltas.
 - Dataset manifest with safe relative paths, file hashes and split leakage checks.
 - Explicit preprocessing contract with deterministic fingerprints.
@@ -97,6 +98,7 @@ qca --help
 qca validate-config configs/audit.example.yaml
 qca inspect-model path/to/model.fp32.onnx
 qca preprocess-model path/to/model.fp32.onnx --output-dir runs/preprocess
+qca validate-model path/to/audit.yaml
 ```
 
 `preprocess-model` writes two derived artifacts without modifying the source:
@@ -106,6 +108,8 @@ runtime versions and the requested execution provider. Use `--provider` to selec
 an installed ONNX Runtime execution provider. Provider selection during graph
 optimization does not prove that every node executes on that provider at inference
 time. Evaluate each derived graph for accuracy and latency before deployment.
+
+Run `qca validate-model path/to/your-audit.yaml` to check model I/O, preprocessing, dataset splits and class-index labels before a full audit. See [the model validation contract](docs/model-validation-contract.md).
 
 The example config is a template. Replace its model, manifest and dataset paths
 with local assets before running a full audit:
