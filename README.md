@@ -60,7 +60,8 @@ ONNX Runtime or claim to replace its quantization implementation.
 
 - Read-only ONNX intake, checker validation, model hash, live operator graph, tensor connectivity and inferred intermediate tensor metadata.
 - Classifier model/dataset preflight for input dtype/layout/shape, output class count, class-index label ranges, calibration/evaluation splits and dataset integrity.
-- COCO bbox annotation preflight with image-path containment, category/reference validation, box geometry checks, image/annotation hashes and xywh-to-xyxy conversion; this is not yet detector inference.
+- COCO bbox annotation preflight with image-path containment, category/reference validation, box geometry checks, image/annotation hashes and xywh-to-xyxy conversion.
+- Explicit YOLOv8 raw ONNX output decoder for declared BCN/BNC layouts, class-index mapping, inverse resize/letterbox coordinates and class-aware NMS; not yet an ONNX Runtime detector runner.
 - Non-destructive ONNX preprocessing: shape-inferred and ORT graph-optimized artifacts, source/derived hashes, operator counts and graph deltas.
 - Dataset manifest with safe relative paths, file hashes and split leakage checks.
 - Explicit preprocessing contract with deterministic fingerprints.
@@ -179,6 +180,7 @@ A React + TypeScript frontend and FastAPI execution service live in [`apps/web`]
 - [ONNX model intake](docs/onnx-model-intake.md)
 - [Quantization debugging](docs/quantization-debugging.md)
 - [COCO detection dataset contract](docs/coco-detection-dataset.md)
+- [YOLOv8 raw ONNX output adapter](docs/yolov8-onnx-adapter.md)
 - [Production roadmap](docs/production-roadmap.md)
 - [Engineering reference: NVIDIA, Intel and ONNX Runtime](docs/ENGINEERING_REFERENCE.md)
 
