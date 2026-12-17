@@ -134,8 +134,11 @@ def evaluate_detection_map(
             level = step / (recall_points - 1)
             sampled.append(
                 max(
-                    (precision for recall, precision in zip(recalls, precisions, strict=True)
-                     if recall >= level),
+                    (
+                        precision
+                        for recall, precision in zip(recalls, precisions, strict=True)
+                        if recall >= level
+                    ),
                     default=0.0,
                 )
             )
@@ -159,7 +162,10 @@ def evaluate_detection_map(
         "evaluated_class_count": len(aps),
         "per_class": per_class,
         "limitations": [
-            "Inputs must be decoded xyxy detections; model-specific decoding and NMS are not performed.",
+            (
+                "Inputs must be decoded xyxy detections; model-specific decoding "
+                "and NMS are not performed."
+            ),
             "Classes absent from ground truth are excluded from macro mAP.",
             "This is single-IoU-threshold AP, not COCO mAP@[.50:.95].",
         ],
