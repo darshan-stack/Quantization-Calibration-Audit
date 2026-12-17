@@ -9,6 +9,7 @@ from pathlib import Path
 from qca.calibration import ImagePreprocessing
 from qca.config import load_config
 from qca.datasets import audit_manifest
+from qca.detection_dataset import load_coco_detection_dataset
 from qca.model_validation import validate_classifier_contract
 from qca.onnx_intake import inspect_onnx_model
 from qca.onnx_preprocessing import preprocess_onnx_model
@@ -53,6 +54,13 @@ def main() -> None:
     )
     model_validation_parser.add_argument("config", help="Path to YAML audit configuration")
 
+    detection_dataset_parser = subparsers.add_parser(
+        "validate-detection-dataset",
+        help="Validate COCO bbox annotations and image files",
+    )
+    detection_dataset_parser.add_argument("annotations", help="Path to COCO annotations JSON")
+    detection_dataset_parser.add_argument("--image-root", required=True)
+
     audit_parser = subparsers.add_parser(
         "audit", help="Run the complete FP32-to-INT8 classification audit"
     )
@@ -87,6 +95,10 @@ def main() -> None:
             evaluation_split=config.evaluation_split,
         )
         print(json.dumps({**contract, "dataset_integrity": dataset_summary}, indent=2))
+    elif args.command == "validate-detection-dataset":
+        result = load_coco_detection_dataset(args.annotations, args.image_root)
+        result.pop("ground_truth")
+        print(json.dumps(result, indent=2))
     elif args.command == "audit":
         config = load_config(args.config)
         report_path = run_audit(config, args.config)

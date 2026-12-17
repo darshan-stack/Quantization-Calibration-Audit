@@ -1,0 +1,85 @@
+"""Tests for COCO detection dataset preflight."""
+import json
+
+import pytest
+
+from qca.detection_dataset import DetectionDatasetError, load_coco_detection_dataset
+
+
+def _dataset(tmp_path, *, annotations=None, images=None):
+    image_root = tmp_path / "images"
+    image_root.mkdir(exist_ok=True)
+    (image_root / "frame.jpg").write_bytes(b"fixture-image")
+    payload = {
+        "images": images if images is not None else [
+            {"id": 7, "file_name": "frame.jpg", "width": 100, "height": 80}
+        ],
+        "categories": [{"id": 3, "name": "robot"}],
+        "annotations": annotations if annotations is not None else [
+            {"id": 11, "image_id": 7, "category_id": 3, "bbox": [10, 12, 30, 20]}
+        ],
+    }
+    annotation_file = tmp_path / "annotations.json"
+    annotation_file.write_text(json.dumps(payload), encoding="utf-8")
+    return annotation_file, image_root
+
+
+def test_loads_coco_xywh_and_converts_to_xyxy(tmp_path):
+    annotation_file, image_root = _dataset(tmp_path)
+    result = load_coco_detection_dataset(annotation_file, image_root)
+    assert result["ground_truth"] == [
+        {"image_id": "7", "class_id": 3, "box": [10.0, 12.0, 40.0, 32.0]}
+    ]
+    assert result["image_count"] == 1
+    assert len(result["images"][0]["sha256"]) == 64
+
+
+@pytest.mark.parametrize(
+    "annotations, message",
+    [
+        ([{"id": 1, "image_id": 99, "category_id": 3, "bbox": [0, 0, 2, 2]}], "unknown image"),
+        ([{"id": 1, "image_id": 7, "category_id": 99, "bbox": [0, 0, 2, 2]}], "unknown category"),
+        ([{"id": 1, "image_id": 7, "category_id": 3, "bbox": [0, 0, 0, 2]}], "positive in-image"),
+        ([{"id": 1, "image_id": 7, "category_id": 3, "bbox": [99, 0, 2, 2]}], "outside image"),
+        ([{"id": 1, "image_id": 7, "category_id": 3, "bbox": [0, 0, 2, 2], "iscrowd": 1}], "Crowd"),
+    ],
+)
+def test_rejects_invalid_annotations(tmp_path, annotations, message):
+    annotation_file, image_root = _dataset(tmp_path, annotations=annotations)
+    with pytest.raises(DetectionDatasetError, match=message):
+        load_coco_detection_dataset(annotation_file, image_root)
+
+
+def test_rejects_duplicate_annotation_ids(tmp_path):
+    rows = [
+        {"id": 1, "image_id": 7, "category_id": 3, "bbox": [0, 0, 2, 2]},
+        {"id": 1, "image_id": 7, "category_id": 3, "bbox": [3, 3, 2, 2]},
+    ]
+    annotation_file, image_root = _dataset(tmp_path, annotations=rows)
+    with pytest.raises(DetectionDatasetError, match="Duplicate COCO annotation id"):
+        load_coco_detection_dataset(annotation_file, image_root)
+
+
+def test_rejects_missing_image_file(tmp_path):
+    annotation_file, image_root = _dataset(tmp_path)
+    (image_root / "frame.jpg").unlink()
+    with pytest.raises(DetectionDatasetError, match="missing"):
+        load_coco_detection_dataset(annotation_file, image_root)
+
+
+def test_rejects_path_traversal(tmp_path):
+    annotation_file, image_root = _dataset(
+        tmp_path, images=[{"id": 7, "file_name": "../escape.jpg", "width": 100, "height": 80}]
+    )
+    with pytest.raises(DetectionDatasetError, match="escapes"):
+        load_coco_detection_dataset(annotation_file, image_root)
+
+
+def test_rejects_duplicate_image_ids(tmp_path):
+    rows = [
+        {"id": 7, "file_name": "frame.jpg", "width": 100, "height": 80},
+        {"id": 7, "file_name": "frame.jpg", "width": 100, "height": 80},
+    ]
+    annotation_file, image_root = _dataset(tmp_path, images=rows)
+    with pytest.raises(DetectionDatasetError, match="Duplicate COCO image id"):
+        load_coco_detection_dataset(annotation_file, image_root)
