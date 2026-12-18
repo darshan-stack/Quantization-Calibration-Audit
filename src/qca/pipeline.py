@@ -99,6 +99,7 @@ def run_audit(
         evaluation_split=config.evaluation_split,
     )
     validate_quantization_opset(source, per_channel=config.per_channel)
+    warnings_list: list[str] = []
 
     # Validate the evaluation split before creating any artifacts.
     evaluation_records = [
@@ -109,6 +110,12 @@ def run_audit(
     if any(sample.label is None for sample in evaluation_records):
         raise ValueError(
             f"Every sample in evaluation split {config.evaluation_split!r} must have a label"
+        )
+    if config.evaluation_split == "test":
+        warnings_list.append(
+            "Test split used for evaluation. This split must remain held out for final "
+            "deployment confirmation only; results should not be used for iterative "
+            "quantization tuning."
         )
     for sample in evaluation_records:
         try:
@@ -380,6 +387,7 @@ def run_audit(
         warnings=[
             "Initial evaluator: single-input image classification with integer class-index labels.",
             *representativeness["warnings"],
+            *warnings_list,
             (
                 "Accuracy confidence intervals use the 95% Wilson score method; interpret "
                 "cautiously for small or non-representative evaluation sets."

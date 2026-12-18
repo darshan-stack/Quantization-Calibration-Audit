@@ -42,6 +42,10 @@ class AuditConfig(BaseModel):
     execution_provider: str = "CPUExecutionProvider"
     evaluation_split: str = "validation"
     max_p95_latency_ms: float | None = Field(default=None, gt=0)
+    allow_test_split_for_evaluation: bool = Field(
+        default=False,
+        description="If true, permit evaluation_split=test. Test split must remain held out for final confirmation only.",
+    )
 
     @model_validator(mode="after")
     def validate_choices(self) -> AuditConfig:
@@ -55,6 +59,12 @@ class AuditConfig(BaseModel):
             raise ValueError("weight_type must be QUInt8 or QInt8")
         if self.evaluation_split not in {"validation", "test"}:
             raise ValueError("evaluation_split must be validation or test")
+        if self.evaluation_split == "test" and not self.allow_test_split_for_evaluation:
+            raise ValueError(
+                "evaluation_split=test is not allowed by default. "
+                "The test split must remain held out for final deployment confirmation only. "
+                "Set allow_test_split_for_evaluation=true to override (not recommended for iterative tuning)."
+            )
         if self.seed < 0:
             raise ValueError("seed cannot be negative")
         return self

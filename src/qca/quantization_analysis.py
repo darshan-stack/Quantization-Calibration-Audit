@@ -17,7 +17,6 @@ from typing import Any
 
 import numpy as np
 
-
 _WEIGHT_OPS = {"Conv", "ConvTranspose", "Gemm", "MatMul"}
 _QUANTIZED_OPS = {
     "QLinearConv",

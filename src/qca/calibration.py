@@ -7,7 +7,7 @@ import json
 import math
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -20,6 +20,9 @@ except ImportError:  # Keep the core package importable without the ONNX extra.
 
     class _CalibrationDataReader:  # type: ignore[no-redef]
         pass
+
+
+ResizeMode = Literal["direct", "shortest_edge_center_crop"]
 
 
 class ImagePreprocessing(BaseModel):
@@ -36,6 +39,8 @@ class ImagePreprocessing(BaseModel):
     mean: tuple[float, float, float] = (0.0, 0.0, 0.0)
     std: tuple[float, float, float] = (1.0, 1.0, 1.0)
     interpolation: str = "bilinear"
+    resize_mode: ResizeMode = "direct"
+    shortest_edge: int | None = Field(default=None, ge=1)
 
     @model_validator(mode="after")
     def validate_contract(self) -> ImagePreprocessing:
@@ -45,6 +50,16 @@ class ImagePreprocessing(BaseModel):
             raise ValueError("color_order must be RGB or BGR")
         if self.interpolation not in {"nearest", "bilinear", "bicubic"}:
             raise ValueError("Unsupported interpolation")
+        if self.resize_mode not in {"direct", "shortest_edge_center_crop"}:
+            raise ValueError("resize_mode must be 'direct' or 'shortest_edge_center_crop'")
+        if self.resize_mode == "shortest_edge_center_crop":
+            if self.shortest_edge is None:
+                raise ValueError("shortest_edge is required when resize_mode is shortest_edge_center_crop")
+            if self.shortest_edge < min(self.height, self.width):
+                raise ValueError(
+                    f"shortest_edge ({self.shortest_edge}) must be >= min(height, width) "
+                    f"({min(self.height, self.width)}) to allow center crop"
+                )
         if not all(math.isfinite(value) for value in self.mean + self.std):
             raise ValueError("mean and std values must be finite")
         if any(value <= 0 for value in self.std):
@@ -56,6 +71,29 @@ class ImagePreprocessing(BaseModel):
             self.model_dump(mode="json"), sort_keys=True, separators=(",", ":")
         ).encode()
         return hashlib.sha256(payload).hexdigest()
+
+
+def _resize_shortest_edge_then_center_crop(
+    image: "Image.Image",
+    target_height: int,
+    target_width: int,
+    shortest_edge: int,
+    resampling: "Image.Resampling",
+) -> "Image.Image":
+    """Resize shortest edge to target, then center crop to (height, width)."""
+    width, height = image.size
+    if width <= height:
+        new_width = shortest_edge
+        new_height = int(round(height * (shortest_edge / width)))
+    else:
+        new_height = shortest_edge
+        new_width = int(round(width * (shortest_edge / height)))
+    image = image.resize((new_width, new_height), resampling)
+    left = (new_width - target_width) // 2
+    top = (new_height - target_height) // 2
+    right = left + target_width
+    bottom = top + target_height
+    return image.crop((left, top, right, bottom))
 
 
 def preprocess_image(path: str | Path, spec: ImagePreprocessing) -> np.ndarray:
@@ -72,7 +110,13 @@ def preprocess_image(path: str | Path, spec: ImagePreprocessing) -> np.ndarray:
     }[spec.interpolation]
     try:
         with Image.open(path) as image:
-            image = image.convert("RGB").resize((spec.width, spec.height), resampling)
+            image = image.convert("RGB")
+            if spec.resize_mode == "shortest_edge_center_crop":
+                image = _resize_shortest_edge_then_center_crop(
+                    image, spec.height, spec.width, spec.shortest_edge, resampling
+                )
+            else:
+                image = image.resize((spec.width, spec.height), resampling)
             array = np.asarray(image, dtype=np.float32)
     except Exception as exc:
         raise ValueError(f"Unable to decode calibration image {path}: {exc}") from exc
