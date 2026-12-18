@@ -59,6 +59,10 @@ ONNX Runtime or claim to replace its quantization implementation.
 ## Features
 
 - Read-only ONNX intake, checker validation, model hash, live operator graph, tensor connectivity and inferred intermediate tensor metadata.
+- Classifier model/dataset preflight for input dtype/layout/shape, output class count, class-index label ranges, calibration/evaluation splits and dataset integrity.
+- COCO bbox annotation preflight with image-path containment, category/reference validation, box geometry checks, image/annotation hashes and xywh-to-xyxy conversion.
+- Explicit YOLOv8 raw ONNX decoder plus ONNX Runtime paired FP32/INT8 detection evaluation for declared BCN/BNC exports, COCO bbox metrics, provenance and session-call latency; stretch preprocessing only.
+- Non-destructive ONNX preprocessing: shape-inferred and ORT graph-optimized artifacts, source/derived hashes, operator counts and graph deltas.
 - Dataset manifest with safe relative paths, file hashes and split leakage checks.
 - Explicit preprocessing contract with deterministic fingerprints.
 - Calibration-only stable sample selection and rewindable ORT data reader.
@@ -95,7 +99,23 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -v
 qca --help
 qca validate-config configs/audit.example.yaml
 qca inspect-model path/to/model.fp32.onnx
+qca preprocess-model path/to/model.fp32.onnx --output-dir runs/preprocess
+qca validate-model path/to/audit.yaml
+qca validate-dataset path/to/manifest.json path/to/dataset --evaluation-split validation
+qca optimize configs/audit.example.yaml --output-dir runs/search --max-candidates 8
+qca validate-detection-dataset annotations/instances_val.json --image-root images/val
+qca evaluate-detection-pair model.fp32.onnx model.int8.onnx annotations/instances_val.json --image-root images/val --layout BCN --category-ids 1,2,3 --input-width 640 --input-height 640 --output runs/detection-pair.json
 ```
+
+`preprocess-model` writes two derived artifacts without modifying the source:
+`model.shape-inferred.onnx` and `model.ort-optimized.onnx`, plus a
+`preprocessing.json` report containing artifact hashes, graph/operator counts,
+runtime versions and the requested execution provider. Use `--provider` to select
+an installed ONNX Runtime execution provider. Provider selection during graph
+optimization does not prove that every node executes on that provider at inference
+time. Evaluate each derived graph for accuracy and latency before deployment.
+
+Run `qca validate-model path/to/your-audit.yaml` to check model I/O, preprocessing, dataset splits and class-index labels before a full audit. See [the model validation contract](docs/model-validation-contract.md).
 
 The example config is a template. Replace its model, manifest and dataset paths
 with local assets before running a full audit:
@@ -109,10 +129,43 @@ manifest must include calibration records and a separate labelled validation or
 test split. See [the workflow guide](docs/end-to-end-workflow.md) and
 [manifest/calibration guide](docs/calibration-data-pipeline.md).
 
+## Dataset preflight
+
+Before running an audit, validate the manifest and referenced files:
+
+~~~bash
+qca validate-dataset path/to/manifest.json path/to/dataset --evaluation-split validation
+~~~
+
+The command checks manifest schema, unique sample IDs and paths, safe relative
+paths, file existence, content hashes, cross-split leakage, calibration sample
+presence and integer class-index labels on the selected validation or test split.
+It emits machine-readable JSON. This local manifest preflight does not decode
+image pixels or replace the API's archive-level ZIP/image validation.
+
+## Bounded validation-only PTQ search
+
+Run a deterministic candidate search over the PTQ settings already supported by QCA:
+
+~~~bash
+qca optimize path/to/audit.yaml --output-dir runs/search --max-candidates 8
+~~~
+
+The search evaluates at most 64 candidates (default 8) through the existing audit
+pipeline. It varies quantization format, calibration method, activation/weight
+types, per-channel quantization and reduced-range settings. Candidate configs
+and outputs are isolated; an existing search output directory is never overwritten.
+
+Optimization is restricted to the validation split. Candidates missing finite
+accuracy, finite P95 latency or a positive model size are rejected, and only
+candidates passing every configured quality gate enter the Pareto frontier.
+The frontier maximizes accuracy while minimizing P95 latency and model size.
+This is a validation-stage recommendation, not a deployment guarantee; repeat
+finalists on the target hardware and reserve the test split for final confirmation.
+
 ## Quantization intelligence and debugging
 
 Every audit includes static ONNX graph diagnostics in `diagnostics.quantization_intelligence`. To collect measured intermediate activation differences on a bounded calibration subset, set `activation_debug_samples` to a positive integer in the audit YAML. The default `0` keeps this more expensive diagnostic disabled. See [quantization intelligence](docs/quantization-intelligence.md) and [quantization debugging](docs/quantization-debugging.md).
-
 
 Prepare intermediate-tensor instrumented model artifacts:
 
@@ -148,9 +201,7 @@ INT8 is not guaranteed to be faster: provider/operator support and
 quantize/dequantize overhead matter. Always benchmark on the deployment target.
 
 Use validation for iterative policy decisions and reserve test for final confirmation.
-The current initial task evaluator is not a detection/segmentation evaluator. It
-does not profile power or accelerator memory, calculate slice confidence intervals,
-or provide a baseline registry.
+The initial classification evaluator remains task-specific. A separate YOLOv8 raw-output detection path reports single-IoU AP and does not yet support segmentation. Neither evaluator profiles power or accelerator memory, calculates slice confidence intervals, or provides a baseline registry.
 
 ## Experimental web laboratory
 
@@ -163,12 +214,15 @@ A React + TypeScript frontend and FastAPI execution service live in [`apps/web`]
 - [Calibration data pipeline](docs/calibration-data-pipeline.md)
 - [ONNX model intake](docs/onnx-model-intake.md)
 - [Quantization debugging](docs/quantization-debugging.md)
+- [COCO detection dataset contract](docs/coco-detection-dataset.md)
+- [YOLOv8 raw ONNX output adapter](docs/yolov8-onnx-adapter.md)
+- [YOLOv8 ONNX Runtime detection evaluation](docs/yolov8-onnx-detection-runner.md)
 - [Production roadmap](docs/production-roadmap.md)
+- [Engineering reference: NVIDIA, Intel and ONNX Runtime](docs/ENGINEERING_REFERENCE.md)
 
 ## License
 
 MIT.
-
 
 ## Runtime execution profiling
 

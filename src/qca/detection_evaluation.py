@@ -1,0 +1,172 @@
+"""Deterministic object-detection metrics for normalized xyxy boxes.
+
+Inputs are already-decoded detections. Model-specific output decoding and NMS
+are intentionally outside this module.
+"""
+from __future__ import annotations
+
+import math
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+
+def _box(value: Sequence[float], *, context: str) -> tuple[float, float, float, float]:
+    if len(value) != 4:
+        raise ValueError(f"{context} must contain exactly four xyxy coordinates")
+    coords = tuple(float(item) for item in value)
+    if not all(math.isfinite(item) for item in coords):
+        raise ValueError(f"{context} coordinates must be finite")
+    x1, y1, x2, y2 = coords
+    if x2 <= x1 or y2 <= y1:
+        raise ValueError(f"{context} must have positive width and height")
+    return coords
+
+
+def box_iou(first: Sequence[float], second: Sequence[float]) -> float:
+    """Return intersection-over-union for two xyxy boxes."""
+    ax1, ay1, ax2, ay2 = _box(first, context="first box")
+    bx1, by1, bx2, by2 = _box(second, context="second box")
+    width = max(0.0, min(ax2, bx2) - max(ax1, bx1))
+    height = max(0.0, min(ay2, by2) - max(ay1, by1))
+    intersection = width * height
+    union = (ax2 - ax1) * (ay2 - ay1) + (bx2 - bx1) * (by2 - by1) - intersection
+    return intersection / union if union > 0 else 0.0
+
+
+def _records(records: Sequence[Mapping[str, Any]], *, predictions: bool) -> list[dict[str, Any]]:
+    result: list[dict[str, Any]] = []
+    for index, record in enumerate(records):
+        image_id = str(record.get("image_id", ""))
+        if not image_id:
+            raise ValueError(f"Record {index} is missing image_id")
+        try:
+            class_id = int(record["class_id"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError(f"Record {index} has an invalid class_id") from exc
+        if class_id < 0:
+            raise ValueError(f"Record {index} class_id cannot be negative")
+        item: dict[str, Any] = {
+            "image_id": image_id,
+            "class_id": class_id,
+            "box": _box(record.get("box", ()), context=f"record {index} box"),
+        }
+        if predictions:
+            try:
+                score = float(record["score"])
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError(f"Prediction {index} has an invalid score") from exc
+            if not math.isfinite(score) or not 0 <= score <= 1:
+                raise ValueError(f"Prediction {index} score must be finite and in [0, 1]")
+            item["score"] = score
+        result.append(item)
+    return result
+
+
+def evaluate_detection_map(
+    ground_truth: Sequence[Mapping[str, Any]],
+    predictions: Sequence[Mapping[str, Any]],
+    *,
+    iou_threshold: float = 0.5,
+    recall_points: int = 101,
+) -> dict[str, Any]:
+    """Compute class-wise interpolated AP and macro mAP for decoded detections.
+
+    Records use image_id, integer class_id and xyxy box; predictions also use
+    confidence score. Matching is greedy by descending score, one-to-one, and
+    scoped to image and class. Classes without ground truth are excluded.
+    """
+    if not math.isfinite(iou_threshold) or not 0 < iou_threshold <= 1:
+        raise ValueError("iou_threshold must be in (0, 1]")
+    if recall_points < 2:
+        raise ValueError("recall_points must be at least 2")
+    truths = _records(ground_truth, predictions=False)
+    detections = _records(predictions, predictions=True)
+    if not truths:
+        raise ValueError("At least one ground-truth box is required")
+
+    gt_by_key: dict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
+    pred_by_class: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    for truth in truths:
+        gt_by_key[(truth["image_id"], truth["class_id"])].append(truth)
+    for detection in detections:
+        pred_by_class[detection["class_id"]].append(detection)
+
+    class_ids = sorted({item["class_id"] for item in truths})
+    per_class: dict[str, Any] = {}
+    aps: list[float] = []
+    for class_id in class_ids:
+        total_gt = sum(len(items) for (_, label), items in gt_by_key.items() if label == class_id)
+        ranked = sorted(
+            pred_by_class.get(class_id, []),
+            key=lambda item: (-item["score"], item["image_id"], item["box"]),
+        )
+        matched: dict[tuple[str, int], set[int]] = defaultdict(set)
+        tp: list[float] = []
+        fp: list[float] = []
+        for detection in ranked:
+            key = (detection["image_id"], class_id)
+            candidates = gt_by_key.get(key, [])
+            best_index = -1
+            best_iou = 0.0
+            for gt_index, truth in enumerate(candidates):
+                overlap = box_iou(detection["box"], truth["box"])
+                if overlap > best_iou:
+                    best_iou, best_index = overlap, gt_index
+            if best_index >= 0 and best_iou >= iou_threshold and best_index not in matched[key]:
+                matched[key].add(best_index)
+                tp.append(1.0)
+                fp.append(0.0)
+            else:
+                tp.append(0.0)
+                fp.append(1.0)
+
+        cumulative_tp = cumulative_fp = 0.0
+        recalls: list[float] = []
+        precisions: list[float] = []
+        for true_positive, false_positive in zip(tp, fp, strict=True):
+            cumulative_tp += true_positive
+            cumulative_fp += false_positive
+            recalls.append(cumulative_tp / total_gt)
+            precisions.append(cumulative_tp / (cumulative_tp + cumulative_fp))
+        sampled = []
+        for step in range(recall_points):
+            level = step / (recall_points - 1)
+            sampled.append(
+                max(
+                    (
+                        precision
+                        for recall, precision in zip(recalls, precisions, strict=True)
+                        if recall >= level
+                    ),
+                    default=0.0,
+                )
+            )
+        ap = sum(sampled) / recall_points
+        aps.append(ap)
+        per_class[str(class_id)] = {
+            "average_precision": ap,
+            "ground_truth_count": total_gt,
+            "prediction_count": len(ranked),
+            "true_positives": int(sum(tp)),
+            "false_positives": int(sum(fp)),
+            "final_recall": recalls[-1] if recalls else 0.0,
+            "final_precision": precisions[-1] if precisions else 0.0,
+        }
+
+    return {
+        "metric": f"mAP@{iou_threshold:g}",
+        "iou_threshold": iou_threshold,
+        "recall_points": recall_points,
+        "mean_average_precision": sum(aps) / len(aps),
+        "evaluated_class_count": len(aps),
+        "per_class": per_class,
+        "limitations": [
+            (
+                "Inputs must be decoded xyxy detections; model-specific decoding "
+                "and NMS are not performed."
+            ),
+            "Classes absent from ground truth are excluded from macro mAP.",
+            "This is single-IoU-threshold AP, not COCO mAP@[.50:.95].",
+        ],
+    }

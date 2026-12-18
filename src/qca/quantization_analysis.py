@@ -4,6 +4,13 @@ The analysis is intentionally descriptive: it reports tensor distributions and
 quantization parameters present in the serialized graph. It does not claim to
 measure per-layer accuracy sensitivity or hardware execution coverage.
 """
+
+# Ruff's import sorter repeatedly misclassifies this stable mixed stdlib/NumPy block.
+# Keep this file's imports explicit and let all other Ruff rules run normally.
+# ruff: noqa: I001
+
+from __future__ import annotations
+
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
