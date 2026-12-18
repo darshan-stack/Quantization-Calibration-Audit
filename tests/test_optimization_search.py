@@ -95,3 +95,44 @@ def test_search_refuses_to_overwrite_existing_output(tmp_path):
 
     with pytest.raises(FileExistsError, match="already exists"):
         run_optimization_search(config_path, output)
+
+
+def test_search_rejects_missing_required_asset_paths(tmp_path):
+    config_path = tmp_path / "audit.yaml"
+    config_path.write_text(
+        yaml.safe_dump({"evaluation_split": "validation"}),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(OptimizationSearchError, match="model_path"):
+        run_optimization_search(config_path, tmp_path / "search")
+
+    assert not (tmp_path / "search").exists()
+
+
+def test_search_rejects_non_finite_metrics(tmp_path, monkeypatch):
+    config_path = _write_config(tmp_path)
+
+    def fake_run_audit(config: AuditConfig, config_path: str | Path) -> Path:
+        report_path = Path(config.output_dir) / "fake-audit.json"
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.write_text(
+            json.dumps({
+                "status": "passed",
+                "gates": [{"passed": True}],
+                "metrics": {
+                    "int8_top1_accuracy": {"value": float("nan")},
+                    "int8_p95_latency": {"value": 8.0},
+                },
+                "model": {"quantized_size_bytes": 80},
+            }),
+            encoding="utf-8",
+        )
+        return report_path
+
+    monkeypatch.setattr("qca.optimization_search.run_audit", fake_run_audit)
+    result = run_optimization_search(config_path, tmp_path / "search", max_candidates=1)
+
+    assert result["status"] == "no_candidate_passed"
+    assert result["candidates"][0]["status"] == "failed"
+    assert "finite accuracy" in result["candidates"][0]["error"]
