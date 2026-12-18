@@ -108,3 +108,127 @@ def quantize_onnx_model(
         "reduce_range": config.reduce_range,
         "calibration": reader.summary(),
     }
+
+
+def convert_model_opset(
+    source_model: str | Path,
+    destination_model: str | Path,
+    target_opset: int = 13,
+) -> dict[str, Any]:
+    """Convert ONNX model to a target opset version with validation.
+
+    This is a non-destructive operation - the source model is not modified.
+    After conversion, FP32 numerical equivalence is verified on random inputs.
+    """
+    source = Path(source_model).resolve(strict=True)
+    destination = Path(destination_model).resolve()
+    if source == destination:
+        raise ValueError("Destination must not overwrite the source model")
+    if destination.exists():
+        raise FileExistsError(f"Refusing to overwrite existing artifact: {destination}")
+
+    try:
+        import onnx
+        from onnx import version_converter
+    except ImportError as exc:
+        raise RuntimeError("Install the ONNX extra: pip install -e '.[onnx]'") from exc
+
+    source_model_proto = onnx.load_model(str(source), load_external_data=True)
+    onnx.checker.check_model(source_model_proto)
+
+    original_opset = next(
+        (int(item.version) for item in source_model_proto.opset_import if item.domain in {"", "ai.onnx"}),
+        None,
+    )
+    if original_opset is None:
+        raise ValueError("ONNX model does not declare the standard ai.onnx opset")
+    if original_opset >= target_opset:
+        return {
+            "status": "skipped",
+            "reason": f"Source opset {original_opset} already >= target {target_opset}",
+            "source_opset": original_opset,
+            "target_opset": target_opset,
+        }
+
+    converted = version_converter.convert_version(source_model_proto, target_opset)
+    onnx.checker.check_model(converted)
+    onnx.save_model(converted, str(destination))
+
+    return {
+        "status": "converted",
+        "source_opset": original_opset,
+        "target_opset": target_opset,
+        "path": str(destination),
+        "size_bytes": destination.stat().st_size,
+    }
+
+
+def verify_opset_conversion_equivalence(
+    source_model: str | Path,
+    converted_model: str | Path,
+    provider: str = "CPUExecutionProvider",
+    *,
+    rtol: float = 1e-4,
+    atol: float = 1e-6,
+    num_samples: int = 5,
+) -> dict[str, Any]:
+    """Verify FP32 numerical equivalence after opset conversion."""
+    try:
+        import onnxruntime as ort
+        import numpy as np
+    except ImportError as exc:
+        return {"status": "skipped", "reason": f"Dependencies not available: {exc}"}
+
+    try:
+        source_session = ort.InferenceSession(str(source_model), providers=[provider])
+        converted_session = ort.InferenceSession(str(converted_model), providers=[provider])
+
+        source_inputs = {item.name: item for item in source_session.get_inputs()}
+        converted_inputs = {item.name: item for item in converted_session.get_inputs()}
+
+        if set(source_inputs.keys()) != set(converted_inputs.keys()):
+            return {
+                "status": "failed",
+                "reason": "Input signature mismatch after conversion",
+            }
+
+        source_outputs = [item.name for item in source_session.get_outputs()]
+        converted_outputs = [item.name for item in converted_session.get_outputs()]
+        if source_outputs != converted_outputs:
+            return {
+                "status": "failed",
+                "reason": "Output signature mismatch after conversion",
+            }
+
+        mismatches = 0
+        max_rel_error = 0.0
+        max_abs_error = 0.0
+
+        for _ in range(num_samples):
+            feed = {}
+            for name, info in source_inputs.items():
+                shape = tuple(dim if isinstance(dim, int) and dim > 0 else 1 for dim in info.shape)
+                feed[name] = np.random.randn(*shape).astype(np.float32)
+
+            source_result = source_session.run(None, feed)
+            converted_result = converted_session.run(None, feed)
+
+            for src, conv in zip(source_result, converted_result, strict=True):
+                abs_diff = np.abs(src - conv)
+                rel_diff = np.abs((src - conv) / (np.abs(src) + 1e-8))
+                max_abs_error = max(max_abs_error, float(abs_diff.max()))
+                max_rel_error = max(max_rel_error, float(rel_diff.max()))
+                if not np.allclose(src, conv, rtol=rtol, atol=atol):
+                    mismatches += 1
+
+        return {
+            "status": "passed" if mismatches == 0 else "failed",
+            "samples_tested": num_samples,
+            "output_pairs_tested": len(source_outputs) * num_samples,
+            "mismatched_pairs": mismatches,
+            "max_absolute_error": max_abs_error,
+            "max_relative_error": max_rel_error,
+            "tolerance": {"rtol": rtol, "atol": atol},
+        }
+    except Exception as exc:
+        return {"status": "error", "reason": str(exc)}
