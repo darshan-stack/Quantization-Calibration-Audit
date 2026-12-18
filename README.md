@@ -101,6 +101,8 @@ qca validate-config configs/audit.example.yaml
 qca inspect-model path/to/model.fp32.onnx
 qca preprocess-model path/to/model.fp32.onnx --output-dir runs/preprocess
 qca validate-model path/to/audit.yaml
+qca validate-dataset path/to/manifest.json path/to/dataset --evaluation-split validation
+qca optimize configs/audit.example.yaml --output-dir runs/search --max-candidates 8
 qca validate-detection-dataset annotations/instances_val.json --image-root images/val
 qca evaluate-detection-pair model.fp32.onnx model.int8.onnx annotations/instances_val.json --image-root images/val --layout BCN --category-ids 1,2,3 --input-width 640 --input-height 640 --output runs/detection-pair.json
 ```
@@ -126,6 +128,40 @@ The YAML file paths are resolved relative to the configuration file. The dataset
 manifest must include calibration records and a separate labelled validation or
 test split. See [the workflow guide](docs/end-to-end-workflow.md) and
 [manifest/calibration guide](docs/calibration-data-pipeline.md).
+
+## Dataset preflight
+
+Before running an audit, validate the manifest and referenced files:
+
+~~~bash
+qca validate-dataset path/to/manifest.json path/to/dataset --evaluation-split validation
+~~~
+
+The command checks manifest schema, unique sample IDs and paths, safe relative
+paths, file existence, content hashes, cross-split leakage, calibration sample
+presence and integer class-index labels on the selected validation or test split.
+It emits machine-readable JSON. This local manifest preflight does not decode
+image pixels or replace the API's archive-level ZIP/image validation.
+
+## Bounded validation-only PTQ search
+
+Run a deterministic candidate search over the PTQ settings already supported by QCA:
+
+~~~bash
+qca optimize path/to/audit.yaml --output-dir runs/search --max-candidates 8
+~~~
+
+The search evaluates at most 64 candidates (default 8) through the existing audit
+pipeline. It varies quantization format, calibration method, activation/weight
+types, per-channel quantization and reduced-range settings. Candidate configs
+and outputs are isolated; an existing search output directory is never overwritten.
+
+Optimization is restricted to the validation split. Candidates missing finite
+accuracy, finite P95 latency or a positive model size are rejected, and only
+candidates passing every configured quality gate enter the Pareto frontier.
+The frontier maximizes accuracy while minimizing P95 latency and model size.
+This is a validation-stage recommendation, not a deployment guarantee; repeat
+finalists on the target hardware and reserve the test split for final confirmation.
 
 ## Quantization intelligence and debugging
 
