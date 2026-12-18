@@ -103,7 +103,6 @@ def main() -> None:
     )
     validate_parser.add_argument("config")
 
-
     dataset_parser = subparsers.add_parser(
         "validate-dataset",
         help="Validate a dataset manifest, sample files, split leakage and labels",
@@ -185,12 +184,6 @@ def main() -> None:
         "audit", help="Run the complete FP32-to-INT8 classification audit"
     )
     audit_parser.add_argument("config", help="Path to YAML audit configuration")
-
-    audit_parser = subparsers.add_parser(
-        "audit", help="Run the complete FP32-to-INT8 classification audit"
-    )
-    audit_parser.add_argument("config", help="Path to YAML audit configuration")
-
 
     search_parser = subparsers.add_parser(
         "optimize", help="Run a bounded, validation-only PTQ candidate search"
