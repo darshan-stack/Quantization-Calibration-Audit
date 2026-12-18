@@ -10,7 +10,6 @@ from typing import Any
 
 import numpy as np
 
-
 _WEIGHT_OPS = {"Conv", "ConvTranspose", "Gemm", "MatMul"}
 _QUANTIZED_OPS = {
     "QLinearConv",
@@ -24,7 +23,7 @@ _QUANTIZED_OPS = {
 }
 
 
-def _load(path: str | Path) -> tuple[Any, typing.Any]:
+def _load(path: str | Path) -> tuple[Any, Any]:
     try:
         import onnx
     except ImportError as exc:  # pragma: no cover
@@ -37,14 +36,14 @@ def _load(path: str | Path) -> tuple[Any, typing.Any]:
         raise ValueError(f"Could not load ONNX graph for quantization analysis: {exc}") from exc
 
 
-def _array(tensor: typing.Any, numpy_helper: typing.Any) -> np.ndarray | None:
+def _array(tensor: Any, numpy_helper: Any) -> np.ndarray | None:
     try:
         return np.asarray(numpy_helper.to_array(tensor))
     except Exception:
         return None
 
 
-def _distribution(array: np.ndarray) -> dict[str, typing.Any]:
+def _distribution(array: np.ndarray) -> dict[str, Any]:
     values = np.asarray(array, dtype=np.float64).reshape(-1)
     finite = values[np.isfinite(values)]
     if finite.size == 0:
@@ -72,7 +71,7 @@ def _distribution(array: np.ndarray) -> dict[str, typing.Any]:
     }
 
 
-def _attribute_int(node: typing.Any, name: str, onnx: typing.Any) -> int | None:
+def _attribute_int(node: Any, name: str, onnx: Any) -> int | None:
     for attribute in node.attribute:
         if attribute.name == name:
             try:
@@ -83,11 +82,11 @@ def _attribute_int(node: typing.Any, name: str, onnx: typing.Any) -> int | None:
 
 
 def analyze_quantization_graph(
-    source_model: str | pathlib.Path,
-    quantized_model: str | pathlib.Path,
+    source_model: str | Path,
+    quantized_model: str | Path,
     *,
     max_weight_tensors: int = 200,
-) -> dict[str, typing.Any]:
+) -> dict[str, Any]:
     """Summarize source weights, quantized graph operators and Q/DQ parameters."""
     if max_weight_tensors < 1:
         raise ValueError("max_weight_tensors must be positive")
@@ -104,7 +103,7 @@ def analyze_quantization_graph(
         if node.input[1] in source_initializers:
             source_weight_names.add(node.input[1])
 
-    weight_distributions: list[dict[str, typing.Any]] = []
+    weight_distributions: list[dict[str, Any]] = []
     weight_distributions_truncated = False
     for name in sorted(source_weight_names):
         tensor = source_initializers[name]
@@ -122,13 +121,13 @@ def analyze_quantization_graph(
         })
 
     quantized_initializers = {item.name: item for item in quantized.graph.initializer}
-    consumer_by_tensor: dict[str, list[typing.Any]] = defaultdict(list)
+    consumer_by_tensor: dict[str, list[Any]] = defaultdict(list)
     for node in quantized.graph.node:
         for input_name in node.input:
             if input_name:
                 consumer_by_tensor[input_name].append(node)
 
-    qdq_parameters: list[dict[str, typing.Any]] = []
+    qdq_parameters: list[dict[str, Any]] = []
     quantized_weight_tensors: set[str] = set()
     for node in quantized.graph.node:
         if node.op_type != "DequantizeLinear" or len(node.input) < 2:
@@ -177,15 +176,15 @@ def analyze_quantization_graph(
         })
 
     source_operator_counts = Counter(node.op_type for node in source.graph.node)
-    quantized_operator_counts = collections.Counter(node.op_type for node in quantized.graph.node)
+    quantized_operator_counts = Counter(node.op_type for node in quantized.graph.node)
     qdq_outputs = {
         output
         for node in quantized.graph.node
         if node.op_type in {"DequantizeLinear", "QuantizeLinear"}
         for output in node.output
     }
-    quantized_compute_counts: collections.Counter[str] = collections.Counter()
-    unquantized_compute_counts: collections.Counter[str] = collections.Counter()
+    quantized_compute_counts: Counter[str] = Counter()
+    unquantized_compute_counts: Counter[str] = Counter()
     for node in quantized.graph.node:
         if node.op_type in {"QuantizeLinear", "DequantizeLinear"}:
             continue
@@ -240,11 +239,11 @@ def analyze_quantization_graph(
     }
 
 
-def _sha256(path: str | pathlib.Path) -> str:
+def _sha256(path: str | Path) -> str:
     import hashlib
 
     digest = hashlib.sha256()
-    with pathlib.Path(path).open("rb") as handle:
+    with Path(path).open("rb") as handle:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()

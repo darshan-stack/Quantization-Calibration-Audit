@@ -253,11 +253,18 @@ def evaluate_classifier(
         "latency_observations": len(invocation_latencies_ms),
         "measurement_method": "All timed synchronous session.run invocations; preprocessing "
         "and warmup are excluded; percentiles are over individual invocation durations.",
+        "measurement_scope": "model_only",
+        "measurement_scope_description": (
+            "Latency measured is ONNX Runtime session.run wall-clock time only. "
+            "Image decoding, preprocessing, data transfer, and application overhead are excluded. "
+            "This is not an end-to-end pipeline latency measurement."
+        ),
         "runtime_profile": runtime_profile,
         "measurement_note": (
             "Per-invocation model-call wall-clock latency on the selected ONNX Runtime "
             "provider; excludes preprocessing and is not a hard real-time, power, or "
-            "sensor-to-actuator measurement."
+            "sensor-to-actuator measurement. This is a model-only latency measurement; "
+            "end-to-end latency including preprocessing, I/O, and application logic will be higher."
         ),
     }
 

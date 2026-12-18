@@ -5,10 +5,17 @@ from __future__ import annotations
 import argparse
 import json
 
+from qca.baseline import load_baseline_registry, register_baseline
 from qca.config import load_config
 from qca.onnx_intake import inspect_onnx_model
 from qca.pipeline import run_audit
 from qca.quantization_debug import debug_quantization_loss
+
+
+def _load_report(path: str):
+    import json as _json
+    with open(path, "r", encoding="utf-8") as f:
+        return _json.load(f)
 
 
 def main() -> None:
@@ -44,6 +51,20 @@ def main() -> None:
     debug_parser.add_argument("--output-dir", required=True)
     debug_parser.add_argument("--sample-limit", type=int, default=8)
 
+    baseline_parser = subparsers.add_parser(
+        "baseline", help="Manage audit baseline registry for CI regression detection"
+    )
+    baseline_sub = baseline_parser.add_subparsers(dest="baseline_command", required=True)
+
+    baseline_register = baseline_sub.add_parser("register", help="Register a report as baseline")
+    baseline_register.add_argument("report", help="Path to audit.json report")
+    baseline_register.add_argument("--label", help="Optional human-readable label")
+
+    baseline_compare = baseline_sub.add_parser("compare", help="Compare a report against baseline")
+    baseline_compare.add_argument("report", help="Path to audit.json report")
+
+    baseline_list = baseline_sub.add_parser("list", help="List all registered baselines")
+
     args = parser.parse_args()
     if args.command == "validate-config":
         config = load_config(args.config)
@@ -63,6 +84,23 @@ def main() -> None:
             sample_limit=args.sample_limit,
         )
         print(json.dumps(result, indent=2))
+    elif args.command == "baseline":
+        registry = load_baseline_registry()
+        if args.baseline_command == "register":
+            report = _load_report(args.report)
+            from qca.contracts import ExperimentReport
+            report_obj = ExperimentReport.model_validate(report)
+            key = register_baseline(report_obj, args.label, registry)
+            print(json.dumps({"status": "registered", "key": key}, indent=2))
+        elif args.baseline_command == "compare":
+            report = _load_report(args.report)
+            from qca.contracts import ExperimentReport
+            report_obj = ExperimentReport.model_validate(report)
+            result = registry.compare(report_obj)
+            print(json.dumps(result, indent=2))
+        elif args.baseline_command == "list":
+            baselines = registry.list_baselines()
+            print(json.dumps(baselines, indent=2, default=str))
 
 
 if __name__ == "__main__":
