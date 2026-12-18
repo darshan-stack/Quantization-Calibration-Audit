@@ -113,3 +113,39 @@ def test_validate_dataset_cli_rejects_missing_evaluation_label(tmp_path, monkeyp
 
     with pytest.raises(ValueError, match="must have a label"):
         main()
+
+
+def test_optimize_cli_dispatches_to_search(tmp_path, monkeypatch, capsys):
+    config = tmp_path / "audit.yaml"
+    config.write_text("evaluation_split: validation\\n", encoding="utf-8")
+    output_dir = tmp_path / "search"
+    called = {}
+
+    def fake_search(config_path, output_path, *, max_candidates):
+        called["config"] = config_path
+        called["output"] = output_path
+        called["budget"] = max_candidates
+        return {"status": "completed", "candidate_budget": max_candidates}
+
+    monkeypatch.setattr("qca.cli.run_optimization_search", fake_search)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "qca",
+            "optimize",
+            str(config),
+            "--output-dir",
+            str(output_dir),
+            "--max-candidates",
+            "3",
+        ],
+    )
+
+    main()
+
+    assert called == {"config": str(config), "output": str(output_dir), "budget": 3}
+    assert json.loads(capsys.readouterr().out) == {
+        "status": "completed",
+        "candidate_budget": 3,
+    }
