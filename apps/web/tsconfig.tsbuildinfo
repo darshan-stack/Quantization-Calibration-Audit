@@ -1,0 +1,1 @@
+{"root":["./src/App.tsx","./src/main.tsx","./src/components/GraphCanvas.tsx","./src/components/LogsPanel.tsx","./src/components/MetricCard.tsx","./src/components/Pipeline.tsx","./src/data/workspace.ts","./src/lib/api.ts"],"version":"5.8.3"}

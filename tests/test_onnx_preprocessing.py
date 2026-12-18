@@ -47,6 +47,12 @@ def test_preprocessing_writes_derived_artifacts_and_preserves_source(tmp_path):
     assert result["artifacts"]["ort_optimized"]["sha256"]
     assert result["runtime"]["requested_provider"] == "CPUExecutionProvider"
     assert result["graph_diff"]["source_to_shape_inferred_node_delta"] == 0
+    # Numerical equivalence verification
+    assert "numerical_equivalence" in result
+    assert result["numerical_equivalence"]["shape_inferred"]["status"] == "passed"
+    assert result["numerical_equivalence"]["ort_optimized"]["status"] == "passed"
+    assert result["numerical_equivalence"]["shape_inferred"]["mismatched_pairs"] == 0
+    assert result["numerical_equivalence"]["ort_optimized"]["mismatched_pairs"] == 0
 
 
 def test_preprocessing_refuses_to_overwrite_existing_artifact(tmp_path):

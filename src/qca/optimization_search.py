@@ -16,6 +16,7 @@ import yaml
 
 from qca.config import AuditConfig, load_config
 from qca.pipeline import run_audit
+from pydantic import ValidationError
 
 
 _SEARCH_DIMENSIONS: dict[str, tuple[Any, ...]] = {
@@ -102,7 +103,15 @@ def run_optimization_search(
         )
 
     source_config = Path(config_path).expanduser().resolve(strict=True)
-    base = load_config(source_config)
+    try:
+        base = load_config(source_config)
+    except ValidationError as exc:
+        if "evaluation_split=test" in str(exc):
+            raise OptimizationSearchError(
+                "Optimization search requires evaluation_split='validation'. "
+                "Keep the test split held out for final confirmation."
+            ) from exc
+        raise
     if base.evaluation_split != "validation":
         raise OptimizationSearchError(
             "Optimization search requires evaluation_split='validation'. "

@@ -20,7 +20,7 @@ seed: 42
 quant_format: QDQ
 activation_type: QUInt8
 weight_type: QInt8
-calibration_method: MinMax
+calibration_method: Entropy
 per_channel: true
 reduce_range: false
 
@@ -37,3 +37,5 @@ preprocessing:
   mean: [0.485, 0.456, 0.406]
   std: [0.229, 0.224, 0.225]
   interpolation: bilinear
+  resize_mode: shortest_edge_center_crop
+  shortest_edge: 256

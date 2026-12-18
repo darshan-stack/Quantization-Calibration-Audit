@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import numpy as np
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -28,6 +29,80 @@ def _graph_summary(model: Any) -> dict[str, Any]:
         "input_names": [item.name for item in model.graph.input],
         "output_names": [item.name for item in model.graph.output],
     }
+
+
+def _verify_numerical_equivalence(
+    source_path: Path,
+    derived_path: Path,
+    provider: str,
+    *,
+    rtol: float = 1e-4,
+    atol: float = 1e-6,
+    num_samples: int = 3,
+) -> dict[str, Any]:
+    """Verify that derived model produces numerically equivalent outputs to source.
+
+    Generates random inputs matching the source model's input signatures and compares
+    outputs using relative and absolute tolerances.
+    """
+    try:
+        import onnxruntime as ort
+    except ImportError as exc:
+        return {"status": "skipped", "reason": f"ONNX Runtime not available: {exc}"}
+
+    try:
+        source_model = ort.InferenceSession(str(source_path), providers=[provider])
+        derived_model = ort.InferenceSession(str(derived_path), providers=[provider])
+
+        source_inputs = {item.name: item for item in source_model.get_inputs()}
+        derived_inputs = {item.name: item for item in derived_model.get_inputs()}
+
+        if set(source_inputs.keys()) != set(derived_inputs.keys()):
+            return {
+                "status": "failed",
+                "reason": f"Input signature mismatch: source={sorted(source_inputs.keys())}, derived={sorted(derived_inputs.keys())}",
+            }
+
+        source_outputs = [item.name for item in source_model.get_outputs()]
+        derived_outputs = [item.name for item in derived_model.get_outputs()]
+        if source_outputs != derived_outputs:
+            return {
+                "status": "failed",
+                "reason": f"Output signature mismatch: source={source_outputs}, derived={derived_outputs}",
+            }
+
+        mismatches = 0
+        max_rel_error = 0.0
+        max_abs_error = 0.0
+
+        for _ in range(num_samples):
+            feed = {}
+            for name, info in source_inputs.items():
+                shape = tuple(dim if isinstance(dim, int) and dim > 0 else 1 for dim in info.shape)
+                feed[name] = np.random.randn(*shape).astype(np.float32)
+
+            source_result = source_model.run(None, feed)
+            derived_result = derived_model.run(None, feed)
+
+            for src, der in zip(source_result, derived_result, strict=True):
+                abs_diff = np.abs(src - der)
+                rel_diff = np.abs((src - der) / (np.abs(src) + 1e-8))
+                max_abs_error = max(max_abs_error, float(abs_diff.max()))
+                max_rel_error = max(max_rel_error, float(rel_diff.max()))
+                if not np.allclose(src, der, rtol=rtol, atol=atol):
+                    mismatches += 1
+
+        return {
+            "status": "passed" if mismatches == 0 else "failed",
+            "samples_tested": num_samples,
+            "output_pairs_tested": len(source_outputs) * num_samples,
+            "mismatched_pairs": mismatches,
+            "max_absolute_error": max_abs_error,
+            "max_relative_error": max_rel_error,
+            "tolerance": {"rtol": rtol, "atol": atol},
+        }
+    except Exception as exc:
+        return {"status": "error", "reason": str(exc)}
 
 
 def preprocess_onnx_model(
@@ -89,6 +164,8 @@ def preprocess_onnx_model(
         shape_path.unlink(missing_ok=True)
         raise PreprocessingError(f"ONNX shape inference failed: {exc}") from exc
 
+    shape_equiv = _verify_numerical_equivalence(source, shape_path, provider)
+
     options = ort.SessionOptions()
     options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
     options.optimized_model_filepath = str(optimized_path)
@@ -106,6 +183,8 @@ def preprocess_onnx_model(
         raise PreprocessingError(
             f"ONNX Runtime graph optimization failed with {provider}: {exc}"
         ) from exc
+
+    optimized_equiv = _verify_numerical_equivalence(source, optimized_path, provider)
 
     try:
         original_graph = _graph_summary(onnx.load_model(str(source), load_external_data=False))
@@ -127,12 +206,14 @@ def preprocess_onnx_model(
                     "sha256": _sha256(shape_path),
                     "size_bytes": shape_path.stat().st_size,
                     "graph": shape_graph,
+                    "numerical_equivalence": shape_equiv,
                 },
                 "ort_optimized": {
                     "path": str(optimized_path),
                     "sha256": _sha256(optimized_path),
                     "size_bytes": optimized_path.stat().st_size,
                     "graph": optimized_graph,
+                    "numerical_equivalence": optimized_equiv,
                 },
             },
             "runtime": {
@@ -152,12 +233,22 @@ def preprocess_onnx_model(
                 "source_operator_counts": original_graph["operator_counts"],
                 "optimized_operator_counts": optimized_graph["operator_counts"],
             },
+            "numerical_equivalence": {
+                "shape_inferred": shape_equiv,
+                "ort_optimized": optimized_equiv,
+                "interpretation": (
+                    "Numerical equivalence uses random Gaussian inputs with rtol=1e-4, atol=1e-6. "
+                    "Pass means all output tensors match within tolerance. "
+                    "Failure may indicate optimization changed semantics; evaluate on real data."
+                ),
+            },
             "interpretation": [
                 "All derived artifacts are written separately; the source model is unchanged.",
                 "Shape inference adds metadata and may not resolve dynamic dimensions.",
                 "ORT graph optimization is provider- and version-dependent.",
                 "Session provider availability does not prove every node uses that provider.",
                 "Optimized graph structure is not a latency or accuracy measurement; evaluate it.",
+                "Numerical equivalence is verified on random inputs; not a guarantee for real data.",
             ],
         }
         import json
