@@ -10,11 +10,32 @@ from qca.calibration import ImagePreprocessing
 from qca.config import load_config
 from qca.datasets import audit_manifest
 from qca.detection_dataset import load_coco_detection_dataset
+from qca.detection_runner import evaluate_yolov8_onnx_pair
 from qca.model_validation import validate_classifier_contract
 from qca.onnx_intake import inspect_onnx_model
 from qca.onnx_preprocessing import preprocess_onnx_model
 from qca.pipeline import load_dataset_manifest, run_audit
 from qca.quantization_debug import debug_quantization_loss
+
+
+def _float_triplet(value: str) -> tuple[float, float, float]:
+    try:
+        items = tuple(float(part.strip()) for part in value.split(","))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("Expected three comma-separated numbers") from exc
+    if len(items) != 3:
+        raise argparse.ArgumentTypeError("Expected three comma-separated numbers")
+    return items
+
+
+def _int_list(value: str) -> list[int]:
+    try:
+        items = [int(part.strip()) for part in value.split(",")]
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("Expected comma-separated integer category IDs") from exc
+    if not items or len(items) != len(set(items)) or any(item < 0 for item in items):
+        raise argparse.ArgumentTypeError("Category IDs must be unique non-negative integers")
+    return items
 
 
 def main() -> None:
@@ -61,6 +82,35 @@ def main() -> None:
     detection_dataset_parser.add_argument("annotations", help="Path to COCO annotations JSON")
     detection_dataset_parser.add_argument("--image-root", required=True)
 
+    detection_parser = subparsers.add_parser(
+        "evaluate-detection-pair",
+        help="Compare supplied FP32 and INT8 YOLOv8 raw ONNX detection models",
+    )
+    detection_parser.add_argument("fp32_model")
+    detection_parser.add_argument("int8_model")
+    detection_parser.add_argument("annotations", help="COCO bbox annotation JSON")
+    detection_parser.add_argument("--image-root", required=True)
+    detection_parser.add_argument("--layout", choices=["BCN", "BNC"], required=True)
+    detection_parser.add_argument("--category-ids", type=_int_list, required=True,
+                                   help="COCO category IDs in model class-channel order")
+    detection_parser.add_argument("--input-width", type=int, required=True)
+    detection_parser.add_argument("--input-height", type=int, required=True)
+    detection_parser.add_argument("--input-layout", choices=["NCHW", "NHWC"], default="NCHW")
+    detection_parser.add_argument("--color-order", choices=["RGB", "BGR"], default="RGB")
+    detection_parser.add_argument("--scale", type=float, default=1.0 / 255.0)
+    detection_parser.add_argument("--mean", type=_float_triplet, default=(0.0, 0.0, 0.0))
+    detection_parser.add_argument("--std", type=_float_triplet, default=(1.0, 1.0, 1.0))
+    detection_parser.add_argument("--interpolation",
+                                  choices=["nearest", "bilinear", "bicubic"], default="bilinear")
+    detection_parser.add_argument("--score-threshold", type=float, default=0.25)
+    detection_parser.add_argument("--nms-iou-threshold", type=float, default=0.45)
+    detection_parser.add_argument("--metric-iou-threshold", type=float, default=0.5)
+    detection_parser.add_argument("--max-detections", type=int, default=300)
+    detection_parser.add_argument("--warmup-runs", type=int, default=5)
+    detection_parser.add_argument("--repeats", type=int, default=1)
+    detection_parser.add_argument("--provider", default="CPUExecutionProvider")
+    detection_parser.add_argument("--output", help="Optional path for the JSON result")
+
     audit_parser = subparsers.add_parser(
         "audit", help="Run the complete FP32-to-INT8 classification audit"
     )
@@ -99,6 +149,22 @@ def main() -> None:
         result = load_coco_detection_dataset(args.annotations, args.image_root)
         result.pop("ground_truth")
         print(json.dumps(result, indent=2))
+    elif args.command == "evaluate-detection-pair":
+        result = evaluate_yolov8_onnx_pair(
+            args.fp32_model, args.int8_model, args.annotations, args.image_root,
+            layout=args.layout, category_ids=args.category_ids,
+            input_width=args.input_width, input_height=args.input_height,
+            input_layout=args.input_layout, color_order=args.color_order, scale=args.scale,
+            mean=args.mean, std=args.std, interpolation=args.interpolation,
+            score_threshold=args.score_threshold, nms_iou_threshold=args.nms_iou_threshold,
+            metric_iou_threshold=args.metric_iou_threshold,
+            max_detections=args.max_detections, warmup_runs=args.warmup_runs,
+            repeats=args.repeats, provider=args.provider,
+        )
+        rendered = json.dumps(result, indent=2)
+        if args.output:
+            Path(args.output).expanduser().write_text(rendered + "\\n", encoding="utf-8")
+        print(rendered)
     elif args.command == "audit":
         config = load_config(args.config)
         report_path = run_audit(config, args.config)

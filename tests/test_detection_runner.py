@@ -1,0 +1,122 @@
+"""Tests for the ONNX Runtime YOLOv8 detection runner."""
+import json
+import sys
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from qca.detection_runner import (
+    DetectionRunnerError,
+    evaluate_yolov8_onnx_detection,
+    evaluate_yolov8_onnx_pair,
+)
+
+
+class _Input:
+    name = "images"
+    type = "tensor(float)"
+    shape = [1, 3, 32, 32]
+
+
+class _Output:
+    name = "output0"
+    type = "tensor(float)"
+    shape = [1, 6, 1]
+
+
+class _Session:
+    def __init__(self, *_args, providers=None):
+        self.providers = providers or ["CPUExecutionProvider"]
+
+    def get_inputs(self):
+        return [_Input()]
+
+    def get_outputs(self):
+        return [_Output()]
+
+    def get_providers(self):
+        return self.providers
+
+    def run(self, _names, _feeds):
+        # BCN: cx, cy, width, height, class-0 score, class-1 score.
+        return [np.asarray([[[16], [16], [8], [8], [0.9], [0.1]]], dtype=np.float32)]
+
+
+def _fixtures(tmp_path, monkeypatch):
+    image_root = tmp_path / "images"
+    image_root.mkdir()
+    Image.new("RGB", (32, 32), (120, 80, 40)).save(image_root / "one.png")
+    annotations = tmp_path / "instances.json"
+    annotations.write_text(json.dumps({
+        "images": [{"id": 1, "file_name": "one.png", "width": 32, "height": 32}],
+        "categories": [{"id": 3, "name": "robot"}, {"id": 8, "name": "person"}],
+        "annotations": [{"id": 1, "image_id": 1, "category_id": 3,
+                         "bbox": [12, 12, 8, 8]}],
+    }), encoding="utf-8")
+    model_a, model_b = tmp_path / "fp32.onnx", tmp_path / "int8.onnx"
+    model_a.write_bytes(b"fp32-fixture")
+    model_b.write_bytes(b"int8-fixture")
+    ort = SimpleNamespace(
+        __version__="test-ort",
+        get_available_providers=lambda: ["CPUExecutionProvider"],
+        InferenceSession=_Session,
+    )
+    monkeypatch.setitem(sys.modules, "onnxruntime", ort)
+    return model_a, model_b, annotations, image_root
+
+
+def _kwargs():
+    return {
+        "layout": "BCN", "category_ids": [3, 8],
+        "input_width": 32, "input_height": 32,
+        "warmup_runs": 1, "repeats": 2,
+    }
+
+
+def test_evaluates_single_detector_and_reports_provenance(tmp_path, monkeypatch):
+    model, _, annotations, image_root = _fixtures(tmp_path, monkeypatch)
+    result = evaluate_yolov8_onnx_detection(
+        model, annotations, image_root, **_kwargs()
+    )
+    assert result["metrics"]["mean_average_precision"] == 1.0
+    assert result["benchmark"]["timed_invocations"] == 2
+    assert result["runtime"]["active_providers"] == ["CPUExecutionProvider"]
+    assert result["model"]["sha256"]
+    assert result["dataset"]["annotation_sha256"]
+
+
+def test_paired_evaluation_uses_same_protocol(tmp_path, monkeypatch):
+    fp32, int8, annotations, image_root = _fixtures(tmp_path, monkeypatch)
+    result = evaluate_yolov8_onnx_pair(
+        fp32, int8, annotations, image_root, **_kwargs()
+    )
+    assert all(result["protocol"].values())
+    assert result["delta"]["map_absolute"] == 0.0
+    assert np.isfinite(result["delta"]["p95_latency_ms"])
+
+
+def test_rejects_wrong_input_shape(tmp_path, monkeypatch):
+    model, _, annotations, image_root = _fixtures(tmp_path, monkeypatch)
+
+    class BadSession(_Session):
+        def get_inputs(self):
+            item = _Input()
+            item.shape = [1, 3, 64, 64]
+            return [item]
+
+    monkeypatch.setitem(sys.modules, "onnxruntime", SimpleNamespace(
+        __version__="test-ort",
+        get_available_providers=lambda: ["CPUExecutionProvider"],
+        InferenceSession=BadSession,
+    ))
+    with pytest.raises(DetectionRunnerError, match="input axis"):
+        evaluate_yolov8_onnx_detection(model, annotations, image_root, **_kwargs())
+
+
+def test_rejects_category_mapping_mismatch(tmp_path, monkeypatch):
+    model, _, annotations, image_root = _fixtures(tmp_path, monkeypatch)
+    kwargs = {**_kwargs(), "category_ids": [3, 99]}
+    with pytest.raises(DetectionRunnerError, match="every COCO category"):
+        evaluate_yolov8_onnx_detection(model, annotations, image_root, **kwargs)
