@@ -1,5 +1,8 @@
 """Bounded, validation-only search over supported ONNX Runtime PTQ settings."""
 
+# The package import grouping is intentionally kept together for this module.
+# ruff: noqa: I001
+
 from __future__ import annotations
 
 import hashlib
