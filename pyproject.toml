@@ -9,7 +9,7 @@ description = "Reproducible calibration and quantization quality auditing for ed
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
-dependencies = ["pydantic>=2.7,<3", "PyYAML>=6.0", "numpy>=1.26"]
+dependencies = ["pydantic>=2.7,<3", "PyYAML>=6.0", "numpy>=1.26", "psutil>=5.9"]
 
 [project.optional-dependencies]
 onnx = ["onnx>=1.16", "onnxruntime>=1.18", "Pillow>=10"]
@@ -30,6 +30,8 @@ addopts = "-q"
 [tool.ruff]
 line-length = 100
 target-version = "py310"
+# Nested working copy with its own Docker/benchmark files; lint only the real package.
+extend-exclude = ["Quantization-Calibration-Audit"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]

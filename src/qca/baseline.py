@@ -1,4 +1,8 @@
-"""Baseline registry for audit run comparison and CI regression detection."""
+"""Baseline registry and regression comparison for QCA audit runs.
+
+Provides a file-based baseline registry keyed by model, dataset, preprocessing,
+runtime and target. Supports comparing two audit runs and exporting CI gate results.
+"""
 
 from __future__ import annotations
 
@@ -13,127 +17,279 @@ from qca.contracts import ExperimentReport
 
 
 class BaselineRegistry:
-    """Persistent registry of audit baselines keyed by model+config fingerprint."""
+    """File-based baseline registry for audit run comparisons.
 
-    def __init__(self, registry_path: str | Path):
-        self.path = Path(registry_path).resolve()
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._data: dict[str, Any] = {}
-        if self.path.is_file():
+    Baselines are stored as JSON files with a deterministic key derived from:
+    - Model SHA-256
+    - Dataset manifest SHA-256
+    - Preprocessing fingerprint
+    - Execution provider
+    - Thread configuration
+    - Quantization settings
+    """
+
+    def __init__(self, registry_dir: str | Path):
+        self.registry_dir = Path(registry_dir).expanduser().resolve()
+        self.registry_dir.mkdir(parents=True, exist_ok=True)
+        self.index_path = self.registry_dir / "index.json"
+        self._index: dict[str, Any] = {}
+        self._load_index()
+
+    def _load_index(self) -> None:
+        if self.index_path.exists():
             try:
-                self._data = json.loads(self.path.read_text(encoding="utf-8"))
-            except (json.JSONDecodeError, OSError):
-                self._data = {}
+                self._index = json.loads(self.index_path.read_text(encoding="utf-8"))
+            except Exception:
+                self._index = {}
 
-    def _save(self) -> None:
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self._data, indent=2, sort_keys=True), encoding="utf-8")
-        tmp.replace(self.path)
+    def _save_index(self) -> None:
+        self.index_path.write_text(
+            json.dumps(self._index, indent=2, sort_keys=True), encoding="utf-8"
+        )
 
-    def _key(self, report: ExperimentReport) -> str:
-        """Generate a stable registry key from model, preprocessing, and quantization config."""
-        model_hash = report.model.get("source_sha256", "")
-        preprocessing = report.datasets.get("calibration", {}).get("preprocessing_fingerprint", "")
-        quant = report.model.get("quantization", {})
-        quant_str = json.dumps(quant, sort_keys=True)
-        payload = f"{model_hash}|{preprocessing}|{quant_str}".encode()
-        return hashlib.sha256(payload).hexdigest()[:16]
+    def _compute_baseline_key(self, report: ExperimentReport) -> str:
+        """Compute a deterministic key for the baseline."""
+        model_sha = report.model.get("source_sha256", "")
+        dataset_sha = report.datasets.get("manifest_sha256", "")
+        preprocessing_sha = report.datasets.get("calibration", {}).get(
+            "preprocessing_fingerprint", ""
+        )
+        provider = report.environment.get("execution_provider_requested", "")
+        intra_threads = report.diagnostics.get("provenance", {}).get("settings", {}).get(
+            "intra_op_num_threads", 0
+        )
+        inter_threads = report.diagnostics.get("provenance", {}).get("settings", {}).get(
+            "inter_op_num_threads", 0
+        )
+        quant_settings = report.diagnostics.get("provenance", {}).get("settings", {}).get(
+            "quantization", {}
+        )
+        quant_key = json.dumps(quant_settings, sort_keys=True)
 
-    def register(self, report: ExperimentReport, label: str | None = None) -> str:
-        """Add or update a baseline entry. Returns the registry key."""
-        key = self._key(report)
-        entry = {
+        key_parts = [
+            model_sha,
+            dataset_sha,
+            preprocessing_sha,
+            provider,
+            str(intra_threads),
+            str(inter_threads),
+            quant_key,
+        ]
+        key_string = "|".join(key_parts)
+        return hashlib.sha256(key_string.encode()).hexdigest()[:32]
+
+    def register_baseline(self, report: ExperimentReport, name: str | None = None) -> str:
+        """Register an audit report as a baseline.
+
+        Returns the baseline key.
+        """
+        key = self._compute_baseline_key(report)
+        baseline_path = self.registry_dir / f"{key}.json"
+
+        baseline_data = {
             "key": key,
-            "label": label or key,
-            "registered_at": datetime.now(timezone.utc).isoformat(),
+            "name": name or report.run_id,
             "run_id": report.run_id,
-            "model_sha256": report.model.get("source_sha256"),
-            "quantized_sha256": report.model.get("quantized_sha256"),
-            "preprocessing_fingerprint": report.datasets.get("calibration", {}).get("preprocessing_fingerprint"),
-            "quantization_config": report.model.get("quantization"),
-            "metrics": {k: v.model_dump() for k, v in report.metrics.items()},
-            "gates": [g.model_dump() for g in report.gates],
-            "status": report.status,
-            "environment": report.environment,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "report": report.model_dump(mode="json"),
         }
-        self._data[key] = entry
-        self._save()
+
+        baseline_path.write_text(
+            json.dumps(baseline_data, indent=2, sort_keys=True), encoding="utf-8"
+        )
+
+        self._index[key] = {
+            "name": baseline_data["name"],
+            "run_id": report.run_id,
+            "created_at": baseline_data["created_at"],
+            "model_sha256": report.model.get("source_sha256", ""),
+            "status": report.status,
+        }
+        self._save_index()
+
         return key
 
+    def get_baseline(self, key: str) -> ExperimentReport | None:
+        """Retrieve a baseline report by key."""
+        baseline_path = self.registry_dir / f"{key}.json"
+        if not baseline_path.exists():
+            return None
+        try:
+            data = json.loads(baseline_path.read_text(encoding="utf-8"))
+            return ExperimentReport.model_validate(data["report"])
+        except Exception:
+            return None
+
+    def find_baseline(self, report: ExperimentReport) -> ExperimentReport | None:
+        """Find a matching baseline for the given report."""
+        key = self._compute_baseline_key(report)
+        return self.get_baseline(key)
+
+    def list_baselines(self) -> list[dict[str, Any]]:
+        """List all registered baselines."""
+        return [
+            {"key": k, **v}
+            for k, v in sorted(
+                self._index.items(), key=lambda x: x[1].get("created_at", ""), reverse=True
+            )
+        ]
+
+    def delete_baseline(self, key: str) -> bool:
+        """Delete a baseline by key."""
+        baseline_path = self.registry_dir / f"{key}.json"
+        if baseline_path.exists():
+            baseline_path.unlink()
+            if key in self._index:
+                del self._index[key]
+                self._save_index()
+            return True
+        return False
+
+    # Compatibility wrappers for the existing registry API.
+    def register(self, report: ExperimentReport, label: str | None = None) -> str:
+        return self.register_baseline(report, name=label)
+
     def get(self, report: ExperimentReport) -> dict[str, Any] | None:
-        """Retrieve baseline for the same model/config fingerprint."""
-        return self._data.get(self._key(report))
+        baseline = self.find_baseline(report)
+        if baseline is None:
+            return None
+        key = self._compute_baseline_key(report)
+        entry = self._index.get(key, {})
+        return {
+            "key": key,
+            "label": entry.get("name", key),
+            "registered_at": entry.get("created_at"),
+            "run_id": baseline.run_id,
+            "metrics": {k: v.model_dump() for k, v in baseline.metrics.items()},
+            "gates": [g.model_dump() for g in baseline.gates],
+            "status": baseline.status,
+        }
 
     def compare(self, report: ExperimentReport) -> dict[str, Any]:
-        """Compare current report against registered baseline."""
-        baseline = self.get(report)
+        baseline = self.find_baseline(report)
         if baseline is None:
             return {
                 "has_baseline": False,
                 "message": "No baseline found for this model/config combination",
             }
+        return {"has_baseline": True, **compare_reports(baseline, report)}
 
-        current_metrics = {k: v.value for k, v in report.metrics.items() if v.value is not None}
-        baseline_metrics = {k: v.get("value") for k, v in baseline["metrics"].items() if v.get("value") is not None}
 
-        deltas: dict[str, Any] = {}
-        for metric_name in set(current_metrics) | set(baseline_metrics):
-            curr = current_metrics.get(metric_name)
-            base = baseline_metrics.get(metric_name)
-            if curr is not None and base is not None:
-                deltas[metric_name] = {
-                    "current": curr,
-                    "baseline": base,
-                    "delta": curr - base,
-                    "delta_percent": ((curr - base) / base * 100) if base != 0 else None,
-                }
+def compare_reports(
+    baseline: ExperimentReport,
+    candidate: ExperimentReport,
+    *,
+    accuracy_threshold_pp: float = 1.0,
+    latency_threshold_pct: float | None = None,
+) -> dict[str, Any]:
+    """Compare two audit reports and return regression analysis.
 
-        gate_regressions = []
-        for gate in report.gates:
-            base_gate = next((g for g in baseline["gates"] if g["name"] == gate.name), None)
-            if base_gate and base_gate["passed"] and not gate.passed:
-                gate_regressions.append({
-                    "gate": gate.name,
-                    "baseline_passed": True,
-                    "current_passed": False,
-                    "observed": gate.observed,
-                    "threshold": gate.threshold,
-                })
+    Returns a dict with comparison results suitable for CI gate decisions.
+    """
+    baseline_metrics = baseline.metrics
+    candidate_metrics = candidate.metrics
 
-        return {
-            "has_baseline": True,
-            "baseline_key": baseline["key"],
-            "baseline_label": baseline["label"],
-            "baseline_run_id": baseline["run_id"],
-            "baseline_registered_at": baseline["registered_at"],
-            "metric_deltas": deltas,
-            "gate_regressions": gate_regressions,
-            "overall_regression": len(gate_regressions) > 0
-            or any(d.get("delta_percent", 0) < -5 for d in deltas.values() if d.get("delta_percent") is not None),
+    def get_metric(report_metrics: dict[str, Any], name: str) -> float | None:
+        m = report_metrics.get(name)
+        if m is None:
+            return None
+        # Handle both Pydantic MetricValue and dict
+        if hasattr(m, "value"):
+            return float(m.value) if m.value is not None else None
+        if isinstance(m, dict):
+            return float(m.get("value")) if m.get("value") is not None else None
+        return None
+
+    fp32_acc_baseline = get_metric(baseline_metrics, "fp32_top1_accuracy")
+    int8_acc_baseline = get_metric(baseline_metrics, "int8_top1_accuracy")
+    fp32_acc_cand = get_metric(candidate_metrics, "fp32_top1_accuracy")
+    int8_acc_cand = get_metric(candidate_metrics, "int8_top1_accuracy")
+
+    accuracy_results = {}
+    accuracy_inputs = [fp32_acc_baseline, int8_acc_baseline, fp32_acc_cand, int8_acc_cand]
+    if all(v is not None for v in accuracy_inputs):
+        baseline_drop = (fp32_acc_baseline - int8_acc_baseline) * 100.0
+        candidate_drop = (fp32_acc_cand - int8_acc_cand) * 100.0
+        accuracy_results = {
+            "baseline_accuracy_drop_pp": baseline_drop,
+            "candidate_accuracy_drop_pp": candidate_drop,
+            "accuracy_regression_pp": candidate_drop - baseline_drop,
+            "passes_accuracy_gate": candidate_drop <= accuracy_threshold_pp,
+            "accuracy_threshold_pp": accuracy_threshold_pp,
         }
 
-    def list_baselines(self) -> list[dict[str, Any]]:
-        return list(self._data.values())
+    latency_results = {}
+    baseline_p95 = get_metric(baseline_metrics, "int8_p95_latency")
+    candidate_p95 = get_metric(candidate_metrics, "int8_p95_latency")
+    if baseline_p95 is not None and candidate_p95 is not None and baseline_p95 > 0:
+        latency_change_pct = (candidate_p95 - baseline_p95) / baseline_p95 * 100.0
+        latency_results = {
+            "baseline_p95_ms": baseline_p95,
+            "candidate_p95_ms": candidate_p95,
+            "latency_change_percent": latency_change_pct,
+        }
+        if latency_threshold_pct is not None:
+            latency_results["passes_latency_gate"] = latency_change_pct <= latency_threshold_pct
+            latency_results["latency_threshold_percent"] = latency_threshold_pct
 
+    size_results = {}
+    baseline_size = get_metric(baseline_metrics, "model_size_reduction")
+    candidate_size = get_metric(candidate_metrics, "model_size_reduction")
+    if baseline_size is not None and candidate_size is not None:
+        size_results = {
+            "baseline_size_reduction_percent": baseline_size,
+            "candidate_size_reduction_percent": candidate_size,
+            "size_regression_percent": candidate_size - baseline_size,
+        }
+
+    # Overall pass/fail
+    gates_passed = True
+    if accuracy_results:
+        gates_passed = gates_passed and accuracy_results.get("passes_accuracy_gate", True)
+    if latency_results and "passes_latency_gate" in latency_results:
+        gates_passed = gates_passed and latency_results.get("passes_latency_gate", True)
+
+    return {
+        "comparison_timestamp": datetime.now(timezone.utc).isoformat(),
+        "baseline_run_id": baseline.run_id,
+        "candidate_run_id": candidate.run_id,
+        "accuracy": accuracy_results,
+        "latency": latency_results,
+        "model_size": size_results,
+        "overall_passed": gates_passed,
+        "ci_gate_decision": "PASS" if gates_passed else "FAIL",
+    }
+
+
+def export_ci_gate_results(comparison: dict[str, Any], output_path: str | Path) -> Path:
+    """Export comparison results as a CI gate report (JSON)."""
+    path = Path(output_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(comparison, indent=2, sort_keys=True), encoding="utf-8")
+    return path
 
 def load_baseline_registry() -> BaselineRegistry:
-    """Load registry from QCA_BASELINE_REGISTRY env var or default location."""
-    path = os.environ.get(
-        "QCA_BASELINE_REGISTRY",
-        Path.home() / ".local" / "share" / "qca" / "baselines.json",
-    )
+    path = Path(
+        os.environ.get("QCA_BASELINE_REGISTRY", "~/.local/share/qca/baselines")
+    ).expanduser()
+    if path.suffix == ".json":
+        path = path.parent
     return BaselineRegistry(path)
 
 
-def compare_with_baseline(report: ExperimentReport, registry: BaselineRegistry | None = None) -> dict[str, Any]:
-    """Convenience function for CI integration."""
+def register_baseline(
+    report: ExperimentReport,
+    label: str | None = None,
+    registry: BaselineRegistry | None = None,
+) -> str:
+    if registry is None:
+        registry = load_baseline_registry()
+    return registry.register_baseline(report, name=label)
+
+
+def compare_with_baseline(
+    report: ExperimentReport, registry: BaselineRegistry | None = None
+) -> dict[str, Any]:
     if registry is None:
         registry = load_baseline_registry()
     return registry.compare(report)
-
-
-def register_baseline(report: ExperimentReport, label: str | None = None, registry: BaselineRegistry | None = None) -> str:
-    """Convenience function for CI integration."""
-    if registry is None:
-        registry = load_baseline_registry()
-    return registry.register(report, label)

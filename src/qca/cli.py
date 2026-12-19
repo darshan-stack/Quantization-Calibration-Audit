@@ -7,9 +7,10 @@ import json
 from pathlib import Path
 from typing import Any
 
-from qca.baseline import load_baseline_registry, register_baseline
+from qca.baseline import BaselineRegistry, compare_reports, export_ci_gate_results
 from qca.calibration import ImagePreprocessing
 from qca.config import load_config
+from qca.contracts import ExperimentReport
 from qca.datasets import DatasetManifest, audit_manifest
 from qca.detection_dataset import load_coco_detection_dataset
 from qca.detection_runner import evaluate_yolov8_onnx_pair
@@ -19,12 +20,6 @@ from qca.onnx_preprocessing import preprocess_onnx_model
 from qca.optimization_search import run_optimization_search
 from qca.pipeline import load_dataset_manifest, run_audit
 from qca.quantization_debug import debug_quantization_loss
-
-
-def _load_report(path: str):
-    import json as _json
-    with open(path, "r", encoding="utf-8") as f:
-        return _json.load(f)
 
 
 def _validate_dataset(
@@ -99,6 +94,12 @@ def _int_list(value: str) -> list[int]:
     if not items or len(items) != len(set(items)) or any(item < 0 for item in items):
         raise argparse.ArgumentTypeError("Category IDs must be unique non-negative integers")
     return items
+
+
+def _load_report(path: str | Path) -> ExperimentReport:
+    with Path(path).open("r", encoding="utf-8") as handle:
+        data = json.load(handle)
+    return ExperimentReport.model_validate(data)
 
 
 def main() -> None:
@@ -208,19 +209,58 @@ def main() -> None:
     debug_parser.add_argument("--output-dir", required=True)
     debug_parser.add_argument("--sample-limit", type=int, default=8)
 
-    baseline_parser = subparsers.add_parser(
-        "baseline", help="Manage audit baseline registry for CI regression detection"
+    # Baseline commands
+    baseline_parser = subparsers.add_parser("baseline", help="Manage baseline registry")
+    baseline_subparsers = baseline_parser.add_subparsers(dest="baseline_command", required=True)
+
+    baseline_register = baseline_subparsers.add_parser(
+        "register", help="Register an audit report as a baseline"
     )
-    baseline_sub = baseline_parser.add_subparsers(dest="baseline_command", required=True)
-
-    baseline_register = baseline_sub.add_parser("register", help="Register a report as baseline")
     baseline_register.add_argument("report", help="Path to audit.json report")
-    baseline_register.add_argument("--label", help="Optional human-readable label")
+    baseline_register.add_argument("--name", help="Optional name for the baseline")
+    baseline_register.add_argument(
+        "--registry-dir",
+        default="~/.local/share/qca/baselines",
+        help="Baseline registry directory",
+    )
 
-    baseline_compare = baseline_sub.add_parser("compare", help="Compare a report against baseline")
-    baseline_compare.add_argument("report", help="Path to audit.json report")
+    baseline_list = baseline_subparsers.add_parser("list", help="List registered baselines")
+    baseline_list.add_argument(
+        "--registry-dir",
+        default="~/.local/share/qca/baselines",
+        help="Baseline registry directory",
+    )
 
-    baseline_list = baseline_sub.add_parser("list", help="List all registered baselines")
+    baseline_compare = baseline_subparsers.add_parser(
+        "compare", help="Compare a candidate report against a baseline"
+    )
+    baseline_compare.add_argument("candidate", help="Path to candidate audit.json report")
+    baseline_compare.add_argument("--baseline", help="Baseline key (omit to auto-match)")
+    baseline_compare.add_argument(
+        "--registry-dir",
+        default="~/.local/share/qca/baselines",
+        help="Baseline registry directory",
+    )
+    baseline_compare.add_argument(
+        "--accuracy-threshold-pp",
+        type=float,
+        default=1.0,
+        help="Maximum allowed accuracy drop in percentage points",
+    )
+    baseline_compare.add_argument(
+        "--latency-threshold-pct",
+        type=float,
+        help="Maximum allowed latency increase in percent",
+    )
+    baseline_compare.add_argument("--output", help="Output path for CI gate JSON")
+
+    baseline_delete = baseline_subparsers.add_parser("delete", help="Delete a baseline")
+    baseline_delete.add_argument("key", help="Baseline key to delete")
+    baseline_delete.add_argument(
+        "--registry-dir",
+        default="~/.local/share/qca/baselines",
+        help="Baseline registry directory",
+    )
 
     args = parser.parse_args()
     if args.command == "validate-config":
@@ -295,22 +335,40 @@ def main() -> None:
         )
         print(json.dumps(result, indent=2))
     elif args.command == "baseline":
-        registry = load_baseline_registry()
+        registry = BaselineRegistry(args.registry_dir)
         if args.baseline_command == "register":
             report = _load_report(args.report)
-            from qca.contracts import ExperimentReport
-            report_obj = ExperimentReport.model_validate(report)
-            key = register_baseline(report_obj, args.label, registry)
-            print(json.dumps({"status": "registered", "key": key}, indent=2))
-        elif args.baseline_command == "compare":
-            report = _load_report(args.report)
-            from qca.contracts import ExperimentReport
-            report_obj = ExperimentReport.model_validate(report)
-            result = registry.compare(report_obj)
-            print(json.dumps(result, indent=2))
+            key = registry.register_baseline(report, args.name)
+            print(json.dumps({"key": key, "name": args.name or report.run_id}, indent=2))
         elif args.baseline_command == "list":
             baselines = registry.list_baselines()
-            print(json.dumps(baselines, indent=2, default=str))
+            print(json.dumps(baselines, indent=2))
+        elif args.baseline_command == "compare":
+            candidate = _load_report(args.candidate)
+            if args.baseline:
+                baseline = registry.get_baseline(args.baseline)
+                if baseline is None:
+                    raise SystemExit(f"Baseline not found: {args.baseline}")
+            else:
+                baseline = registry.find_baseline(candidate)
+                if baseline is None:
+                    raise SystemExit(
+                        "No matching baseline found. Register one first or specify --baseline."
+                    )
+            comparison = compare_reports(
+                baseline,
+                candidate,
+                accuracy_threshold_pp=args.accuracy_threshold_pp,
+                latency_threshold_pct=args.latency_threshold_pct,
+            )
+            if args.output:
+                export_ci_gate_results(comparison, args.output)
+                print(json.dumps({"status": "completed", "output": args.output}, indent=2))
+            else:
+                print(json.dumps(comparison, indent=2))
+        elif args.baseline_command == "delete":
+            deleted = registry.delete_baseline(args.key)
+            print(json.dumps({"deleted": deleted}, indent=2))
 
 
 if __name__ == "__main__":

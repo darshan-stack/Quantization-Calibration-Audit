@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import platform
 import time
 from pathlib import Path
 from typing import Any
@@ -13,6 +15,11 @@ import numpy as np
 from qca.calibration import ImagePreprocessing, preprocess_image
 from qca.datasets import DatasetManifest
 from qca.metrics import accuracy_drop, exact_mcnemar_pvalue, latency_summary, wilson_interval
+
+try:
+    import psutil
+except ImportError:  # pragma: no cover - optional dependency
+    psutil = None  # type: ignore[assignment]
 
 
 def _sha256(path: Path) -> str:
@@ -73,6 +80,55 @@ def _summarize_runtime_profile(profile_path: str | Path) -> dict[str, Any]:
             "measure GPU utilization, power, memory bandwidth, or end-to-end latency."
         ),
     }
+
+
+def _collect_runtime_profile() -> dict[str, Any]:
+    """Collect runtime profiling data including memory and hardware fingerprints."""
+    profile: dict[str, Any] = {
+        "collection_timestamp": time.time(),
+        "process": {
+            "pid": os.getpid(),
+            "cpu_percent": psutil.Process().cpu_percent() if psutil else None,
+            "memory_rss_mb": None,
+            "memory_vms_mb": None,
+        },
+        "system": {
+            "total_memory_mb": None,
+            "available_memory_mb": None,
+            "cpu_count_logical": os.cpu_count(),
+            "cpu_count_physical": None,
+            "platform": platform.platform(),
+            "processor": platform.processor() or None,
+            "machine": platform.machine(),
+        },
+        "providers": {
+            "available": [],
+            "active": [],
+        },
+    }
+
+    if psutil:
+        try:
+            proc = psutil.Process()
+            mem = proc.memory_info()
+            profile["process"]["memory_rss_mb"] = round(mem.rss / (1024 * 1024), 2)
+            profile["process"]["memory_vms_mb"] = round(mem.vms / (1024 * 1024), 2)
+            total_mb = psutil.virtual_memory().total / (1024 * 1024)
+            available_mb = psutil.virtual_memory().available / (1024 * 1024)
+            profile["system"]["total_memory_mb"] = round(total_mb, 2)
+            profile["system"]["available_memory_mb"] = round(available_mb, 2)
+            profile["system"]["cpu_count_physical"] = psutil.cpu_count(logical=False)
+        except Exception:
+            pass
+
+    # Try to collect ONNX Runtime provider info
+    try:
+        import onnxruntime as ort
+        profile["providers"]["available"] = ort.get_available_providers()
+    except Exception:
+        pass
+
+    return profile
 
 
 def evaluate_classifier(
@@ -219,13 +275,18 @@ def evaluate_classifier(
             "accuracy": values["correct"] / values["total"],
             "correct": values["correct"],
             "count": values["total"],
+            "confidence_interval": wilson_interval(values["correct"], values["total"])
+            if values["total"] > 0
+            else None,
         }
         for name, values in sorted(slice_buckets.items())
     }
     summary = latency_summary(invocation_latencies_ms)
-    runtime_profile = None
+    runtime_profile: dict[str, Any] = _collect_runtime_profile()
+    runtime_profile["providers"]["active"] = providers_used
     if profile_output_prefix is not None:
-        runtime_profile = _summarize_runtime_profile(session.end_profiling())
+        trace = _summarize_runtime_profile(session.end_profiling())
+        runtime_profile = {**trace, **runtime_profile, "ort_trace": trace}
     return {
         "model_sha256": _sha256(model),
         "model_size_bytes": model.stat().st_size,

@@ -1,0 +1,18 @@
+# Direct dependency lock - resolved versions for reproducible environments.
+# Install: pip install -r requirements.lock && pip install -e . --no-deps
+# Regenerate after changing pyproject.toml dependencies.
+fastapi==0.162.5
+httpx2==2.14.0
+mypy==2.4.1
+numpy==2.2.6
+onnx==1.23.2
+onnxruntime==1.23.2
+Pillow==12.3.0
+psutil==7.2.2
+pydantic==2.14.4
+pytest==9.2.0
+pytest-cov==7.1.0
+python-multipart==0.0.32
+PyYAML==6.0.4
+ruff==0.17.7
+uvicorn==0.54.0

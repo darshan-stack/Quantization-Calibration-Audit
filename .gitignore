@@ -13,3 +13,11 @@ build/
 *.egg-info/
 .env
 apps/web/node_modules/
+sbom.cdx.json
+
+# Local artifacts
+node_modules/
+*.tsbuildinfo
+/data/
+/examples/
+/Quantization-Calibration-Audit/

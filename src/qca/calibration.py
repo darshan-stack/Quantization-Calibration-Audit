@@ -7,12 +7,15 @@ import json
 import math
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from qca.datasets import DatasetManifest, SampleRecord, audit_manifest
+
+if TYPE_CHECKING:
+    from PIL import Image
 
 try:
     from onnxruntime.quantization import CalibrationDataReader as _CalibrationDataReader
@@ -54,7 +57,9 @@ class ImagePreprocessing(BaseModel):
             raise ValueError("resize_mode must be 'direct' or 'shortest_edge_center_crop'")
         if self.resize_mode == "shortest_edge_center_crop":
             if self.shortest_edge is None:
-                raise ValueError("shortest_edge is required when resize_mode is shortest_edge_center_crop")
+                raise ValueError(
+                    "shortest_edge is required when resize_mode is shortest_edge_center_crop"
+                )
             if self.shortest_edge < min(self.height, self.width):
                 raise ValueError(
                     f"shortest_edge ({self.shortest_edge}) must be >= min(height, width) "
@@ -74,12 +79,12 @@ class ImagePreprocessing(BaseModel):
 
 
 def _resize_shortest_edge_then_center_crop(
-    image: "Image.Image",
+    image: Image.Image,
     target_height: int,
     target_width: int,
     shortest_edge: int,
-    resampling: "Image.Resampling",
-) -> "Image.Image":
+    resampling: Image.Resampling,
+) -> Image.Image:
     """Resize shortest edge to target, then center crop to (height, width)."""
     width, height = image.size
     if width <= height:

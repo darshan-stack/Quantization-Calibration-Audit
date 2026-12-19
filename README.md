@@ -167,6 +167,27 @@ finalists on the target hardware and reserve the test split for final confirmati
 
 Every audit includes static ONNX graph diagnostics in `diagnostics.quantization_intelligence`. To collect measured intermediate activation differences on a bounded calibration subset, set `activation_debug_samples` to a positive integer in the audit YAML. The default `0` keeps this more expensive diagnostic disabled. See [quantization intelligence](docs/quantization-intelligence.md) and [quantization debugging](docs/quantization-debugging.md).
 
+## Baseline registry and regression gates
+
+Register a completed audit as a baseline, then compare future runs against it.
+Baselines are keyed by model hash, dataset manifest hash, preprocessing
+fingerprint, provider, thread counts and quantization settings, so a comparison
+only matches runs from an otherwise identical configuration.
+
+```bash
+qca baseline register runs/<run-id>/audit.json --name mobilenet-v1
+qca baseline list
+qca baseline compare runs/<new-run>/audit.json \
+    --accuracy-threshold-pp 1.0 --latency-threshold-pct 10 \
+    --output ci-gate.json
+```
+
+`qca baseline compare` prints a regression analysis and exits non-zero on
+request only when you wire the exit code yourself; the emitted
+`ci-gate.json` contains `ci_gate_decision: PASS|FAIL` for CI consumption.
+
+## Debugging quantization loss
+
 Prepare intermediate-tensor instrumented model artifacts:
 
 ```bash
@@ -201,11 +222,18 @@ INT8 is not guaranteed to be faster: provider/operator support and
 quantize/dequantize overhead matter. Always benchmark on the deployment target.
 
 Use validation for iterative policy decisions and reserve test for final confirmation.
-The initial classification evaluator remains task-specific. A separate YOLOv8 raw-output detection path reports single-IoU AP and does not yet support segmentation. Neither evaluator profiles power or accelerator memory, calculates slice confidence intervals, or provides a baseline registry.
+The initial classification evaluator remains task-specific. A separate YOLOv8 raw-output detection path reports single-IoU AP and does not yet support segmentation. Neither evaluator profiles power or accelerator memory.
 
 ## Experimental web laboratory
 
 A React + TypeScript frontend and FastAPI execution service live in [`apps/web`](apps/web/README.md). Install the API with `python -m pip install -e ".[dev,onnx,api]"`, start it with `qca-api`, then run the UI with `cd apps/web && npm install && npm run dev`. The UI inspects uploaded ONNX models, renders a graph from actual ONNX operators and tensor producer/consumer links, lists inferred tensor shapes and dtypes, accepts editable quantization/benchmark settings, submits audits from a JSON manifest plus dataset ZIP, streams job stages, and downloads JSON/HTML reports. Benchmark visualizations consume saved report metrics; no synthetic scores are generated.
+
+## Release artifacts
+
+- `requirements.lock`: resolved direct dependency versions for reproducible environments.
+- `scripts/generate_sbom.py`: emits a CycloneDX 1.5 JSON SBOM of the installed
+  environment (`python scripts/generate_sbom.py --output sbom.cdx.json`).
+  Regenerate inside the deployment virtualenv so the inventory matches reality.
 
 ## Documentation
 

@@ -44,7 +44,10 @@ class AuditConfig(BaseModel):
     max_p95_latency_ms: float | None = Field(default=None, gt=0)
     allow_test_split_for_evaluation: bool = Field(
         default=False,
-        description="If true, permit evaluation_split=test. Test split must remain held out for final confirmation only.",
+        description=(
+            "If true, permit evaluation_split=test. Test split must remain held out "
+            "for final confirmation only."
+        ),
     )
 
     @model_validator(mode="after")
@@ -63,7 +66,8 @@ class AuditConfig(BaseModel):
             raise ValueError(
                 "evaluation_split=test is not allowed by default. "
                 "The test split must remain held out for final deployment confirmation only. "
-                "Set allow_test_split_for_evaluation=true to override (not recommended for iterative tuning)."
+                "Set allow_test_split_for_evaluation=true to override "
+                "(not recommended for iterative tuning)."
             )
         if self.seed < 0:
             raise ValueError("seed cannot be negative")

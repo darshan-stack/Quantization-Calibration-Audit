@@ -137,7 +137,11 @@ def convert_model_opset(
     onnx.checker.check_model(source_model_proto)
 
     original_opset = next(
-        (int(item.version) for item in source_model_proto.opset_import if item.domain in {"", "ai.onnx"}),
+        (
+            int(item.version)
+            for item in source_model_proto.opset_import
+            if item.domain in {"", "ai.onnx"}
+        ),
         None,
     )
     if original_opset is None:
@@ -174,8 +178,8 @@ def verify_opset_conversion_equivalence(
 ) -> dict[str, Any]:
     """Verify FP32 numerical equivalence after opset conversion."""
     try:
-        import onnxruntime as ort
         import numpy as np
+        import onnxruntime as ort
     except ImportError as exc:
         return {"status": "skipped", "reason": f"Dependencies not available: {exc}"}
 

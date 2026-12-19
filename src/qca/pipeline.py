@@ -230,8 +230,18 @@ def run_audit(
                 name=slice_name,
                 count=slice_count,
                 metrics={
-                    "fp32_top1_accuracy": _metric(float_slice["accuracy"], "ratio", slice_count),
-                    "int8_top1_accuracy": _metric(int8_slice["accuracy"], "ratio", slice_count),
+                    "fp32_top1_accuracy": _metric(
+                        float_slice["accuracy"],
+                        "ratio",
+                        slice_count,
+                        float_slice.get("confidence_interval"),
+                    ),
+                    "int8_top1_accuracy": _metric(
+                        int8_slice["accuracy"],
+                        "ratio",
+                        slice_count,
+                        int8_slice.get("confidence_interval"),
+                    ),
                     "accuracy_drop": _metric(slice_drop_pp, "percentage_points", slice_count),
                 },
             )

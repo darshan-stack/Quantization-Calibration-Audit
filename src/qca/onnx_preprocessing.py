@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import hashlib
-import numpy as np
 from collections import Counter
 from pathlib import Path
 from typing import Any
+
+import numpy as np
 
 
 class PreprocessingError(ValueError):
@@ -60,7 +61,10 @@ def _verify_numerical_equivalence(
         if set(source_inputs.keys()) != set(derived_inputs.keys()):
             return {
                 "status": "failed",
-                "reason": f"Input signature mismatch: source={sorted(source_inputs.keys())}, derived={sorted(derived_inputs.keys())}",
+                "reason": (
+                    f"Input signature mismatch: source={sorted(source_inputs.keys())}, "
+                    f"derived={sorted(derived_inputs.keys())}"
+                ),
             }
 
         source_outputs = [item.name for item in source_model.get_outputs()]
@@ -68,7 +72,10 @@ def _verify_numerical_equivalence(
         if source_outputs != derived_outputs:
             return {
                 "status": "failed",
-                "reason": f"Output signature mismatch: source={source_outputs}, derived={derived_outputs}",
+                "reason": (
+                    f"Output signature mismatch: source={source_outputs}, "
+                    f"derived={derived_outputs}"
+                ),
             }
 
         mismatches = 0
@@ -248,7 +255,8 @@ def preprocess_onnx_model(
                 "ORT graph optimization is provider- and version-dependent.",
                 "Session provider availability does not prove every node uses that provider.",
                 "Optimized graph structure is not a latency or accuracy measurement; evaluate it.",
-                "Numerical equivalence is verified on random inputs; not a guarantee for real data.",
+                "Numerical equivalence is verified on random inputs; "
+                "not a guarantee for real data.",
             ],
         }
         import json

@@ -6,88 +6,15 @@ import json
 import time
 import zipfile
 
-import numpy as np
-import onnx
 import onnxruntime  # noqa: F401 - ensures the real runtime is installed for this integration test
 import pytest
 import yaml
 from fastapi.testclient import TestClient
-from onnx import TensorProto, helper, numpy_helper
-from PIL import Image
 
 from qca import api
 from qca.config import AuditConfig
+from qca.fixtures import create_minimal_dataset, ensure_classifier_fixture
 from qca.pipeline import run_audit
-
-
-def _write_classifier(path):
-    """Tiny real Conv classifier suitable for CPU static QDQ quantization."""
-    x = helper.make_tensor_value_info("images", TensorProto.FLOAT, [1, 3, 8, 8])
-    y = helper.make_tensor_value_info("scores", TensorProto.FLOAT, [1, 2])
-    weights = np.asarray(
-        [
-            [[[1.0]], [[0.0]], [[0.0]]],
-            [[[0.0]], [[1.0]], [[0.0]]],
-        ],
-        dtype=np.float32,
-    )
-    bias = np.zeros((2,), dtype=np.float32)
-    nodes = [
-        helper.make_node("Conv", ["images", "weights", "bias"], ["features"], kernel_shape=[1, 1]),
-        helper.make_node("Relu", ["features"], ["positive"]),
-        helper.make_node("GlobalAveragePool", ["positive"], ["pooled"]),
-        helper.make_node("Flatten", ["pooled"], ["scores"], axis=1),
-    ]
-    graph = helper.make_graph(
-        nodes,
-        "qca-integration-classifier",
-        [x],
-        [y],
-        initializer=[
-            numpy_helper.from_array(weights, name="weights"),
-            numpy_helper.from_array(bias, name="bias"),
-        ],
-    )
-    model = helper.make_model(
-        graph,
-        opset_imports=[helper.make_opsetid("", 13)],
-        producer_name="qca-integration-test",
-    )
-    model.ir_version = 9
-    onnx.checker.check_model(model)
-    onnx.save(model, path)
-
-
-def _save_image(path, rgb):
-    Image.new("RGB", (8, 8), rgb).save(path, format="PNG")
-
-
-def _make_dataset(root):
-    records = []
-    samples = [
-        ("cal-red", "calibration", 0, (255, 0, 0)),
-        ("cal-green", "calibration", 1, (0, 255, 0)),
-        ("val-red-a", "validation", 0, (240, 5, 0)),
-        ("val-green-a", "validation", 1, (5, 240, 0)),
-        ("val-red-b", "validation", 0, (230, 10, 0)),
-        ("val-green-b", "validation", 1, (10, 230, 0)),
-    ]
-    for sample_id, split, label, rgb in samples:
-        filename = f"{sample_id}.png"
-        _save_image(root / filename, rgb)
-        records.append(
-            {
-                "sample_id": sample_id,
-                "path": filename,
-                "split": split,
-                "label": str(label) if split != "calibration" else None,
-                "slices": {"lighting": "studio"},
-            }
-        )
-    manifest = {"dataset_name": "qca-integration", "version": "1.0", "samples": records}
-    manifest_path = root / "manifest.json"
-    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-    return manifest_path
 
 
 def test_real_onnx_ptq_pipeline_writes_reproducible_artifacts(tmp_path):
@@ -96,9 +23,10 @@ def test_real_onnx_ptq_pipeline_writes_reproducible_artifacts(tmp_path):
     model_dir.mkdir()
     data_dir.mkdir()
     source = model_dir / "classifier.onnx"
-    _write_classifier(source)
+    fixture_path = ensure_classifier_fixture(cache_dir=model_dir)
+    source.write_bytes(fixture_path.read_bytes())
     source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
-    _make_dataset(data_dir)
+    create_minimal_dataset(data_dir)
 
     config_path = tmp_path / "audit.yaml"
     raw_config = {
@@ -143,7 +71,7 @@ def test_real_onnx_ptq_pipeline_writes_reproducible_artifacts(tmp_path):
     assert report["datasets"]["calibration"]["sample_count"] == 2
     assert report["datasets"]["representativeness"]["calibration_sample_count"] == 2
     assert report["datasets"]["representativeness"]["evaluation_sample_count"] == 4
-    assert report["datasets"]["representativeness"]["slice_distributions"]["lighting"]["available"]
+    assert report["datasets"]["representativeness"]["slice_distributions"]["class"]["available"]
     assert report["datasets"]["evaluation_split"] == "validation"
     assert report["metrics"]["fp32_top1_accuracy"]["samples"] == 4
     assert report["metrics"]["int8_top1_accuracy"]["samples"] == 4
@@ -156,15 +84,17 @@ def test_real_onnx_ptq_pipeline_writes_reproducible_artifacts(tmp_path):
     assert report["metrics"]["int8_throughput"]["value"] > 0
     assert report["metrics"]["fp32_latency_stddev"]["value"] >= 0
     assert report["metrics"]["int8_latency_stddev"]["value"] >= 0
-    assert len(report["slices"]) == 1
-    assert report["slices"][0]["name"] == "lighting=studio"
-    assert report["slices"][0]["count"] == 4
-    assert report["slices"][0]["metrics"]["fp32_top1_accuracy"]["samples"] == 4
+    assert len(report["slices"]) == 2
+    slice_names = {s["name"] for s in report["slices"]}
+    assert slice_names == {"class=0", "class=1"}
+    for s in report["slices"]:
+        assert s["count"] == 2
+        assert s["metrics"]["fp32_top1_accuracy"]["samples"] == 2
     assert report["model"]["source_sha256"] == source_hash
     assert source.read_bytes()
     assert (output_dir / "model.int8.onnx").is_file()
     html_report = (output_dir / "audit.html").read_text(encoding="utf-8")
-    assert "lighting=studio" in html_report
+    assert "class=0" in html_report or "class=1" in html_report
     assert "Slice-level accuracy" in html_report
     assert (output_dir / "config.snapshot.yaml").is_file()
     assert report["model"]["quantized_sha256"]
@@ -203,10 +133,16 @@ def test_invalid_evaluation_label_fails_before_run_directory_creation(tmp_path):
     model_dir.mkdir()
     data_dir.mkdir()
     source = model_dir / "classifier.onnx"
-    _write_classifier(source)
-    manifest_path = _make_dataset(data_dir)
+    fixture_path = ensure_classifier_fixture(cache_dir=model_dir)
+    source.write_bytes(fixture_path.read_bytes())
+    manifest_path = create_minimal_dataset(data_dir)
+    import json
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    manifest["samples"][2]["label"] = "cat"
+    # Find a validation sample to corrupt
+    for i, sample in enumerate(manifest["samples"]):
+        if sample["split"] == "validation":
+            manifest["samples"][i]["label"] = "cat"
+            break
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
     raw_config = {
@@ -237,8 +173,9 @@ def test_api_upload_to_real_int8_report_end_to_end(monkeypatch, tmp_path):
     model_dir.mkdir()
     dataset_dir.mkdir()
     model_path = model_dir / "classifier.onnx"
-    _write_classifier(model_path)
-    manifest_path = _make_dataset(dataset_dir)
+    fixture_path = ensure_classifier_fixture(cache_dir=model_dir)
+    model_path.write_bytes(fixture_path.read_bytes())
+    manifest_path = create_minimal_dataset(dataset_dir)
 
     archive_buffer = io.BytesIO()
     with zipfile.ZipFile(archive_buffer, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
@@ -332,7 +269,8 @@ def test_api_upload_to_real_int8_report_end_to_end(monkeypatch, tmp_path):
 
 def test_api_returns_real_onnx_graph_and_intermediate_tensor_metadata(monkeypatch, tmp_path):
     model_path = tmp_path / "classifier.onnx"
-    _write_classifier(model_path)
+    fixture_path = ensure_classifier_fixture(cache_dir=tmp_path)
+    model_path.write_bytes(fixture_path.read_bytes())
     monkeypatch.setattr(api, "DATA_ROOT", tmp_path / "api-data")
     api.MODELS.clear()
     client = TestClient(api.app)
