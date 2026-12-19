@@ -57,7 +57,10 @@ def _image_tensor(
     if color_order == "BGR":
         array = array[:, :, ::-1]
     array = array * np.float32(scale)
-    array = (array - np.asarray(mean, dtype=np.float32)) / np.asarray(std, dtype=np.float32)
+    array = np.asarray(
+        (array - np.asarray(mean, dtype=np.float32)) / np.asarray(std, dtype=np.float32),
+        dtype=np.float32,
+    )
     if layout == "NCHW":
         array = array.transpose(2, 0, 1)
     return np.ascontiguousarray(array[None, ...], dtype=np.float32)
@@ -198,11 +201,13 @@ def evaluate_yolov8_onnx_detection(
             color_order=color_order, scale=scale, mean=mean, std=std,
             interpolation=interpolation,
         )
-        raw_output = None
+        raw_output: np.ndarray | None = None
         for _ in range(repeats):
             started = time.perf_counter()
             raw_output = session.run([output_meta.name], {input_meta.name: tensor})[0]
             latencies_ms.append((time.perf_counter() - started) * 1000.0)
+        if raw_output is None:
+            raise DetectionRunnerError("Detector produced no output")
         original_width, original_height = image["width"], image["height"]
         predictions.extend(decode_yolov8_raw_output(
             raw_output, image_id=str(image["image_id"]), category_ids=category_ids,

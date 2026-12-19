@@ -16,7 +16,7 @@ try:
     from onnx import TensorProto, helper, numpy_helper
 except ImportError:  # pragma: no cover - optional dependency
     onnx = None  # type: ignore[assignment]
-    TensorProto = None  # type: ignore[assignment]
+    TensorProto = None  # type: ignore[assignment, misc]
     helper = None  # type: ignore[assignment]
     numpy_helper = None  # type: ignore[assignment]
 

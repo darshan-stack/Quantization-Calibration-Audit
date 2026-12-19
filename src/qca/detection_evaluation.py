@@ -20,7 +20,7 @@ def _box(value: Sequence[float], *, context: str) -> tuple[float, float, float, 
     x1, y1, x2, y2 = coords
     if x2 <= x1 or y2 <= y1:
         raise ValueError(f"{context} must have positive width and height")
-    return coords
+    return x1, y1, x2, y2
 
 
 def box_iou(first: Sequence[float], second: Sequence[float]) -> float:

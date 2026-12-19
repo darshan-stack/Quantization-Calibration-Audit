@@ -114,9 +114,11 @@ def preprocess_image(path: str | Path, spec: ImagePreprocessing) -> np.ndarray:
         "bicubic": Image.Resampling.BICUBIC,
     }[spec.interpolation]
     try:
-        with Image.open(path) as image:
-            image = image.convert("RGB")
+        with Image.open(path) as source:
+            image = source.convert("RGB")
             if spec.resize_mode == "shortest_edge_center_crop":
+                if spec.shortest_edge is None:
+                    raise ValueError("shortest_edge is required for shortest_edge_center_crop")
                 image = _resize_shortest_edge_then_center_crop(
                     image, spec.height, spec.width, spec.shortest_edge, resampling
                 )

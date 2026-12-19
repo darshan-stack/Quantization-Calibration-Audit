@@ -271,6 +271,14 @@ def main() -> None:
         print(json.dumps(result, indent=2))
     elif args.command == "validate-model":
         config = load_config(args.config)
+        if (
+            config.model_path is None
+            or config.dataset_manifest is None
+            or config.dataset_root is None
+        ):
+            raise SystemExit(
+                "validate-model requires model_path, dataset_manifest and dataset_root"
+            )
         config_path = Path(args.config).expanduser().resolve(strict=True)
         base = config_path.parent
         model = inspect_onnx_model((base / config.model_path).resolve(strict=True))
@@ -317,8 +325,8 @@ def main() -> None:
         report_path = run_audit(config, args.config)
         print(json.dumps({"status": "completed", "report": str(report_path)}, indent=2))
     elif args.command == "inspect-model":
-        manifest = inspect_onnx_model(args.model, run_checker=not args.no_checker)
-        print(json.dumps(manifest.model_dump(mode="json"), indent=2))
+        model_manifest = inspect_onnx_model(args.model, run_checker=not args.no_checker)
+        print(json.dumps(model_manifest.model_dump(mode="json"), indent=2))
     elif args.command == "preprocess-model":
         result = preprocess_onnx_model(
             args.model,

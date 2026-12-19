@@ -194,11 +194,8 @@ def compare_reports(
         if m is None:
             return None
         # Handle both Pydantic MetricValue and dict
-        if hasattr(m, "value"):
-            return float(m.value) if m.value is not None else None
-        if isinstance(m, dict):
-            return float(m.get("value")) if m.get("value") is not None else None
-        return None
+        value = m.get("value") if isinstance(m, dict) else getattr(m, "value", None)
+        return float(value) if value is not None else None
 
     fp32_acc_baseline = get_metric(baseline_metrics, "fp32_top1_accuracy")
     int8_acc_baseline = get_metric(baseline_metrics, "int8_top1_accuracy")
@@ -206,8 +203,12 @@ def compare_reports(
     int8_acc_cand = get_metric(candidate_metrics, "int8_top1_accuracy")
 
     accuracy_results = {}
-    accuracy_inputs = [fp32_acc_baseline, int8_acc_baseline, fp32_acc_cand, int8_acc_cand]
-    if all(v is not None for v in accuracy_inputs):
+    if (
+        fp32_acc_baseline is not None
+        and int8_acc_baseline is not None
+        and fp32_acc_cand is not None
+        and int8_acc_cand is not None
+    ):
         baseline_drop = (fp32_acc_baseline - int8_acc_baseline) * 100.0
         candidate_drop = (fp32_acc_cand - int8_acc_cand) * 100.0
         accuracy_results = {
@@ -245,9 +246,9 @@ def compare_reports(
     # Overall pass/fail
     gates_passed = True
     if accuracy_results:
-        gates_passed = gates_passed and accuracy_results.get("passes_accuracy_gate", True)
+        gates_passed = gates_passed and bool(accuracy_results.get("passes_accuracy_gate", True))
     if latency_results and "passes_latency_gate" in latency_results:
-        gates_passed = gates_passed and latency_results.get("passes_latency_gate", True)
+        gates_passed = gates_passed and bool(latency_results.get("passes_latency_gate", True))
 
     return {
         "comparison_timestamp": datetime.now(timezone.utc).isoformat(),

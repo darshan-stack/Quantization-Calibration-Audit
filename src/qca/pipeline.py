@@ -82,6 +82,12 @@ def run_audit(
     missing = [name for name, value in required.items() if value is None]
     if missing:
         raise ValueError(f"Missing required config fields: {', '.join(missing)}")
+    if (
+        config.model_path is None
+        or config.dataset_manifest is None
+        or config.dataset_root is None
+    ):
+        raise ValueError("Missing required config fields")
 
     config_file = Path(config_path).resolve(strict=True)
     base = config_file.parent
