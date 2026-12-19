@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 386" width="1080" height="386" role="img" aria-label="Animated terminal showing QCA validating a model and running an audit">
+  <defs>
+    <linearGradient id="win" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1020"/>
+      <stop offset="1" stop-color="#070a14"/>
+    </linearGradient>
+    <linearGradient id="title" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#151c31"/>
+      <stop offset="1" stop-color="#0d1324"/>
+    </linearGradient>
+    <linearGradient id="prog" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#22d3ee"/>
+      <stop offset="0.55" stop-color="#818cf8"/>
+      <stop offset="1" stop-color="#34d399"/>
+    </linearGradient>
+    <filter id="tg" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="6" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <style>
+      .mono { font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .ln { animation: typeIn 0.5s ease-out both; }
+      .l1 { animation-delay: 0.3s; } .l2 { animation-delay: 1.0s; } .l3 { animation-delay: 1.8s; }
+      .l4 { animation-delay: 2.5s; } .l5 { animation-delay: 3.2s; } .l6 { animation-delay: 3.9s; }
+      .l7 { animation-delay: 4.6s; } .l8 { animation-delay: 5.3s; } .l9 { animation-delay: 6.0s; }
+      .cursor { animation: blink 1.05s steps(1) infinite; }
+      .dot { animation: pulse 2.4s ease-in-out infinite; }
+      .bar { animation: fill 1.8s ease-in-out infinite; transform-box: fill-box; transform-origin: left center; }
+      .scan { animation: scan 4.2s linear infinite; }
+      @keyframes typeIn { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: translateX(0); } }
+      @keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+      @keyframes pulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+      @keyframes fill { 0% { transform: scaleX(0.08); } 60% { transform: scaleX(0.92); } 100% { transform: scaleX(0.08); } }
+      @keyframes scan { 0% { transform: translateX(-120px); opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { transform: translateX(980px); opacity: 0; } }
+      @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+    </style>
+  </defs>
+
+  <!-- Window -->
+  <rect width="1080" height="386" rx="20" fill="url(#win)" stroke="#1e293b"/>
+  <path d="M0 20 a20 20 0 0 1 20-20 h1040 a20 20 0 0 1 20 20 v30 H0 z" fill="url(#title)"/>
+  <line x1="0" y1="50" x2="1080" y2="50" stroke="#1e293b"/>
+
+  <!-- Window controls -->
+  <circle cx="28" cy="25" r="6" fill="#f87171"/>
+  <circle cx="50" cy="25" r="6" fill="#fbbf24"/>
+  <circle cx="72" cy="25" r="6" fill="#34d399"/>
+  <text x="540" y="30" fill="#94a3b8" class="mono" font-size="12" text-anchor="middle">qca — quantization calibration audit</text>
+  <circle class="dot" cx="1020" cy="25" r="4" fill="#34d399"/>
+  <text x="1012" y="29" fill="#6ee7b7" class="mono" font-size="10" text-anchor="end">online</text>
+
+  <!-- Scan line -->
+  <rect class="scan" x="0" y="54" width="140" height="2" fill="#22d3ee" fill-opacity="0.35" filter="url(#tg)"/>
+
+  <!-- Terminal lines -->
+  <g class="mono" font-size="16.5" fill="#cbd5e1">
+    <g class="ln l1">
+      <text x="44" y="110" fill="#67e8f9">$</text>
+      <text x="68" y="110" fill="#e2e8f0">qca validate-model configs/audit.example.yaml</text>
+    </g>
+    <g class="ln l2">
+      <text x="44" y="137" fill="#34d399">status: compatible</text>
+      <text x="238" y="137" fill="#64748b">|</text>
+      <text x="258" y="137" fill="#94a3b8">samples: 325</text>
+      <text x="420" y="137" fill="#64748b">|</text>
+      <text x="440" y="137" fill="#94a3b8">classes: 5</text>
+    </g>
+    <g class="ln l3">
+      <text x="44" y="164" fill="#67e8f9">$</text>
+      <text x="68" y="164" fill="#e2e8f0">qca audit configs/audit.example.yaml</text>
+    </g>
+    <g class="ln l4">
+      <text x="44" y="191" fill="#818cf8">[  5/100]</text>
+      <text x="148" y="191" fill="#cbd5e1">model intake + SHA-256 provenance</text>
+    </g>
+    <g class="ln l5">
+      <text x="44" y="218" fill="#818cf8">[ 35/100]</text>
+      <text x="148" y="218" fill="#cbd5e1">deterministic calibration (125 samples)</text>
+    </g>
+    <g class="ln l6">
+      <text x="44" y="245" fill="#818cf8">[ 65/100]</text>
+      <text x="148" y="245" fill="#cbd5e1">paired FP32 / INT8 evaluation</text>
+    </g>
+    <g class="ln l7">
+      <text x="44" y="272" fill="#818cf8">[ 90/100]</text>
+      <text x="148" y="272" fill="#cbd5e1">quality gates + reports</text>
+    </g>
+    <g class="ln l8">
+      <text x="44" y="299" fill="#34d399">audit complete</text>
+      <text x="210" y="299" fill="#64748b">-&gt;</text>
+      <text x="244" y="299" fill="#7dd3fc">runs/&lt;run-id&gt;/audit.json</text>
+    </g>
+    <g class="ln l9">
+      <text x="44" y="326" fill="#e2e8f0">FP32 40.0% -&gt; INT8 10.0%</text>
+      <text x="292" y="326" fill="#64748b">|</text>
+      <text x="312" y="326" fill="#fbbf24">delta -30.0 pp</text>
+      <text x="472" y="326" fill="#64748b">|</text>
+      <text x="492" y="326" fill="#f87171">gate: FAIL</text>
+    </g>
+  </g>
+
+  <!-- Blinking cursor after last line -->
+  <rect class="cursor" x="650" y="313" width="10" height="17" fill="#67e8f9"/>
+
+  <!-- Progress bar -->
+  <rect x="44" y="350" width="992" height="8" rx="4" fill="#111a2e"/>
+  <rect class="bar" x="44" y="350" width="992" height="8" rx="4" fill="url(#prog)" fill-opacity="0.85"/>
+  <rect x="44" y="350" width="992" height="8" rx="4" fill="none" stroke="#1e293b"/>
+
+  <text x="1036" y="342" fill="#64748b" class="mono" font-size="10" text-anchor="end">python 3.10+ · onnxruntime</text>
+</svg>
