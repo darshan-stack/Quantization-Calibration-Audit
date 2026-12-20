@@ -157,12 +157,11 @@ def load_coco_detection_dataset(
             )
         bbox_area = box_width * box_height
         raw_area = annotation.get("area", bbox_area)
-        try:
-            annotation_area = float(raw_area)
-        except (TypeError, ValueError) as exc:
+        if isinstance(raw_area, bool) or not isinstance(raw_area, (int, float)):
             raise DetectionDatasetError(
                 f"annotations[{index}].area must be a finite non-negative number"
-            ) from exc
+            )
+        annotation_area = float(raw_area)
         if not math.isfinite(annotation_area) or annotation_area < 0:
             raise DetectionDatasetError(
                 f"annotations[{index}].area must be a finite non-negative number"
