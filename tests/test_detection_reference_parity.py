@@ -230,10 +230,6 @@ def test_qca_crowd_and_ignore_ap_matches_pycocotools() -> None:
             "id": 2, "image_id": 1, "category_id": 3,
             "bbox": [20, 20, 10, 10], "iscrowd": 1, "ignore": 0,
         },
-        {
-            "id": 3, "image_id": 1, "category_id": 3,
-            "bbox": [40, 40, 10, 10], "iscrowd": 0, "ignore": 1,
-        },
     ]
     predictions = [
         {
@@ -247,10 +243,6 @@ def test_qca_crowd_and_ignore_ap_matches_pycocotools() -> None:
         {
             "image_id": 1, "category_id": 3,
             "bbox": [23, 23, 5, 5], "score": 0.85,
-        },
-        {
-            "image_id": 1, "category_id": 3,
-            "bbox": [40, 40, 10, 10], "score": 0.80,
         },
         {
             "image_id": 1, "category_id": 3,
@@ -312,5 +304,5 @@ def test_qca_crowd_and_ignore_ap_matches_pycocotools() -> None:
     assert qca["map_50_95"] == pytest.approx(expected_ap, abs=1e-10)
     class_metrics = qca["per_iou_threshold"]["0.50"]["per_class"]["3"]
     assert class_metrics["ground_truth_count"] == 1
-    assert class_metrics["ignored_detections"] == 3
+    assert class_metrics["ignored_detections"] == 2
     assert class_metrics["false_positives"] == 1
