@@ -43,22 +43,26 @@ truth are excluded.
 `evaluate_detection_map_coco_style` evaluates decoded detections at IoU
 thresholds 0.50, 0.55, ..., 0.95 and averages the ten AP values. It reports
 `map_50`, `map_75`, and `map_50_95`, including per-class and per-threshold
-results. The YOLOv8 runner includes this as `coco_style_metrics` alongside the
-configurable single-threshold `metrics` result.
+results. The metric core applies COCOeval's default `maxDets=100` cap
+independently for each image/category after confidence ranking. The cap is
+configurable through `max_detections_per_image_category`; the COCO-style API
+defaults it to 100. The YOLOv8 runner includes this as `coco_style_metrics`
+alongside the configurable single-threshold `metrics` result.
 
 This is **QCA COCO-style IoU-averaged AP**, not a claim of full COCOeval parity.
-The metric core does not implement COCO area ranges, crowd/ignore matching, or
-the complete COCOeval image/category/maxDets accumulation rules.
+The metric core does not implement COCO area ranges, crowd/ignore matching,
+COCOeval's `maxDets=1/10` summaries, or all image/category accumulation details.
 
 ## Reference validation
 
 The optional `detection-test` dependency installs `pycocotools` for a reference
 test that compares QCA's per-class and aggregate multi-IoU AP with
-`pycocotools.COCOeval`. The fixture deliberately stays within the shared
+`pycocotools.COCOeval`. The fixtures deliberately stay within the shared
 contract: bounding boxes only, no crowd/ignore annotations, all-area evaluation,
-unique confidence scores, and fewer than 100 detections per image. This validates
-the overlapping metric semantics without implying parity for excluded COCOeval
-features or arbitrary datasets.
+and deterministic confidence ordering. They include both an under-cap case and
+a case where the 101st detection is a true positive, verifying that QCA and
+COCOeval both exclude it at the default per-image/category cap of 100. This does
+not imply parity for excluded COCOeval features or arbitrary datasets.
 
 Run the reference test with:
 
