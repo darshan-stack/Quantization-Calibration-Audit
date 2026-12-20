@@ -93,6 +93,9 @@ def test_latency_percentiles_use_every_timed_invocation(tmp_path, monkeypatch):
     assert result["latency_ms"]["p95_ms"] == 100.0
     assert result["latency_ms"]["p99_ms"] == 100.0
     assert result["top1_accuracy"] == 1.0
+    assert result["providers_registered"] == ["CPUExecutionProvider"]
+    assert result["provider_execution"]["assessment"] == "not_profiled"
+    assert result["provider_execution"]["observed_node_event_count"] is None
 
 
 def test_accelerator_monitor_is_not_applicable_for_cpu_provider():
