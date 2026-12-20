@@ -142,3 +142,73 @@ def test_qca_coco_style_ap_matches_pycocotools_on_supported_subset() -> None:
 
     expected_map = float(np.mean(list(reference_per_class.values())))
     assert qca["map_50_95"] == pytest.approx(expected_map, abs=1e-10)
+
+
+
+def test_qca_max_dets_100_matches_pycocotools_per_image_category_cap() -> None:
+    coco_module = pytest.importorskip("pycocotools.coco")
+    eval_module = pytest.importorskip("pycocotools.cocoeval")
+    coco_gt = coco_module.COCO()
+    images = [{"id": 1, "file_name": "one.jpg", "width": 64, "height": 64}]
+    categories = [{"id": 3, "name": "robot"}]
+    annotations = [
+        {"id": 1, "image_id": 1, "category_id": 3, "bbox": [10, 10, 10, 10]}
+    ]
+    predictions = [
+        {
+            "image_id": 1,
+            "category_id": 3,
+            "bbox": [40, 40, 8, 8],
+            "score": 0.99 - index * 0.001,
+        }
+        for index in range(100)
+    ]
+    # This true positive is ranked 101st and must be excluded by maxDets=100.
+    predictions.append({
+        "image_id": 1, "category_id": 3,
+        "bbox": [10, 10, 10, 10], "score": 0.5,
+    })
+
+    coco_gt.dataset = {
+        "info": {},
+        "images": images,
+        "categories": categories,
+        "annotations": [
+            {**annotation, "area": 100, "iscrowd": 0}
+            for annotation in annotations
+        ],
+    }
+    coco_gt.createIndex()
+    coco_dt = coco_gt.loadRes(predictions)
+    reference = eval_module.COCOeval(coco_gt, coco_dt, iouType="bbox")
+    reference.params.imgIds = [1]
+    reference.params.catIds = [3]
+    reference.params.iouThrs = np.asarray(COCO_STYLE_IOU_THRESHOLDS, dtype=np.float64)
+    reference.evaluate()
+    reference.accumulate()
+    precision = reference.eval["precision"]
+    values = precision[:, :, 0, 0, -1]
+    valid = values[values > -1]
+    expected_ap = float(np.mean(valid))
+
+    qca = evaluate_detection_map_coco_style(
+        [{"image_id": "1", "class_id": 3, "box": [10, 10, 20, 20]}],
+        [
+            {
+                "image_id": str(item["image_id"]),
+                "class_id": item["category_id"],
+                "box": [
+                    item["bbox"][0], item["bbox"][1],
+                    item["bbox"][0] + item["bbox"][2],
+                    item["bbox"][1] + item["bbox"][3],
+                ],
+                "score": item["score"],
+            }
+            for item in predictions
+        ],
+    )
+    assert qca["max_detections_per_image_category"] == 100
+    assert qca["per_class"]["3"]["average_precision_50_95"] == pytest.approx(
+        expected_ap, abs=1e-10
+    )
+    assert qca["per_iou_threshold"]["0.50"]["per_class"]["3"]["prediction_count"] == 100
