@@ -106,8 +106,11 @@ def evaluate_yolov8_onnx_detection(
         raise DetectionRunnerError("model_path must point to an existing .onnx file")
     if layout not in {"BCN", "BNC"}:
         raise DetectionRunnerError("layout must be explicitly declared as BCN or BNC")
-    if match_policy not in {"greedy", "optimal"}:
-        raise DetectionRunnerError("match_policy must be 'greedy' or 'optimal'")
+    if match_policy != "greedy":
+        raise DetectionRunnerError(
+            "match_policy must be 'greedy'; global assignment is not valid for "
+            "confidence-ranked average precision"
+        )
     if input_layout not in {"NCHW", "NHWC"}:
         raise DetectionRunnerError("input_layout must be NCHW or NHWC")
     if color_order not in {"RGB", "BGR"}:
