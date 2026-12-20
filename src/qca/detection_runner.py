@@ -11,7 +11,10 @@ from typing import Any
 import numpy as np
 
 from qca.detection_dataset import load_coco_detection_dataset
-from qca.detection_evaluation import evaluate_detection_map
+from qca.detection_evaluation import (
+    evaluate_detection_map,
+    evaluate_detection_map_coco_style,
+)
 from qca.detector_adapters.yolov8 import decode_yolov8_raw_output
 
 
@@ -230,6 +233,9 @@ def evaluate_yolov8_onnx_detection(
         iou_threshold=metric_iou_threshold,
         match_policy=match_policy,
     )
+    coco_style_metrics = evaluate_detection_map_coco_style(
+        dataset["ground_truth"], predictions
+    )
     mean_latency = float(np.mean(latencies_ms))
     return {
         "schema_version": "1.0",
@@ -268,6 +274,8 @@ def evaluate_yolov8_onnx_detection(
                     "score_threshold": score_threshold, "nms_iou_threshold": nms_iou_threshold,
                     "match_policy": match_policy, "max_detections": max_detections},
         "metrics": metrics,
+        "coco_style_metrics": coco_style_metrics,
+        "coco_style_metrics": coco_style_metrics,
         "benchmark": {
             "measurement": "synchronous session.run per image; preprocessing excluded",
             "warmup_runs": warmup_runs, "repeats_per_image": repeats,
@@ -289,7 +297,7 @@ def evaluate_yolov8_onnx_detection(
                 "Images are stretched to the model input size; letterbox preprocessing "
                 "is not implemented."
             ),
-            "Only single-IoU mAP is reported; this is not COCO mAP@[.50:.95].",
+            "QCA COCO-style IoU-averaged AP is reported; it is not full COCOeval parity.",
             (
                 "Latency excludes image decoding and preprocessing; throughput is "
                 "single-stream session.run throughput."
@@ -335,6 +343,8 @@ def evaluate_yolov8_onnx_pair(
         "delta": {
             "map_absolute": (int8["metrics"]["mean_average_precision"]
                              - fp32["metrics"]["mean_average_precision"]),
+            "map_50_95_absolute": (int8["coco_style_metrics"]["map_50_95"]
+                                   - fp32["coco_style_metrics"]["map_50_95"]),
             "p95_latency_ms": (int8["benchmark"]["p95_latency_ms"]
                                - fp32["benchmark"]["p95_latency_ms"]),
             "model_size_bytes": (int8["model"]["size_bytes"]
@@ -349,6 +359,6 @@ def evaluate_yolov8_onnx_pair(
                 "A fair comparison requires equivalent model semantics and an "
                 "explicitly verified export contract."
             ),
-            "Single-IoU mAP is not COCO mAP@[.50:.95].",
+            "QCA COCO-style IoU-averaged AP is not full COCOeval parity.",
         ],
     }
