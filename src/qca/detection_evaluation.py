@@ -273,10 +273,10 @@ def evaluate_detection_map(
             )
         flags = _match_predictions(ranked, gt_by_key, class_id, iou_threshold)
         if area_range is not None:
-            # COCOeval marks out-of-range detections ignored even when matching
-            # a valid GT; matching still consumes that GT before accumulation.
+            # COCOeval ignores out-of-range detections only when they remain
+            # unmatched; a match to an in-range GT remains a valid TP.
             flags = [
-                None if (
+                None if flag is False and (
                     detection["area"] < area_range[0]
                     or detection["area"] > area_range[1]
                 ) else flag
