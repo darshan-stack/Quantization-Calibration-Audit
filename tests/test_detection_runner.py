@@ -80,7 +80,8 @@ def test_evaluates_single_detector_and_reports_provenance(tmp_path, monkeypatch)
     result = evaluate_yolov8_onnx_detection(
         model, annotations, image_root, **_kwargs()
     )
-    assert result["metrics"]["mean_average_precision"] == 1.0\n    assert result["coco_style_metrics"]["map_50_95"] == 1.0
+    assert result["metrics"]["mean_average_precision"] == 1.0
+    assert result["coco_style_metrics"]["map_50_95"] == 1.0\n    assert result["coco_style_metrics"]["map_50_95"] == 1.0
     assert result["benchmark"]["timed_invocations"] == 2
     assert result["runtime"]["active_providers"] == ["CPUExecutionProvider"]
     assert result["model"]["sha256"]
@@ -93,7 +94,8 @@ def test_paired_evaluation_uses_same_protocol(tmp_path, monkeypatch):
         fp32, int8, annotations, image_root, **_kwargs()
     )
     assert all(result["protocol"].values())
-    assert result["delta"]["map_absolute"] == 0.0\n    assert result["delta"]["map_50_95_absolute"] == 0.0
+    assert result["delta"]["map_absolute"] == 0.0
+    assert result["delta"]["map_50_95_absolute"] == 0.0\n    assert result["delta"]["map_50_95_absolute"] == 0.0
     assert np.isfinite(result["delta"]["p95_latency_ms"])
 
 
