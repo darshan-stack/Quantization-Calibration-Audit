@@ -54,10 +54,10 @@ def _records(records: Sequence[Mapping[str, Any]], *, predictions: bool) -> list
         box = item["box"]
         item["area"] = (box[2] - box[0]) * (box[3] - box[1])
         if not predictions:
-            try:
-                area = float(record.get("area", item["area"]))
-            except (TypeError, ValueError) as exc:
-                raise ValueError(f"Ground-truth record {index} has an invalid area") from exc
+            raw_area = record.get("area", item["area"])
+            if isinstance(raw_area, bool) or not isinstance(raw_area, (int, float)):
+                raise ValueError(f"Ground-truth record {index} has an invalid area")
+            area = float(raw_area)
             if not math.isfinite(area) or area < 0:
                 raise ValueError(
                     f"Ground-truth record {index} area must be finite and non-negative"
