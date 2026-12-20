@@ -62,14 +62,16 @@ match any fixed spatial dimensions declared by the model.
 
 The report includes model and annotation SHA-256 hashes, per-image hashes,
 runtime/provider metadata, the complete preprocessing/decoder contract,
-single-IoU mAP, and P50/P95/P99 session-call latency. FP32 and INT8 are evaluated
+single-IoU mAP, QCA COCO-style `map_50`, `map_75`, and `map_50_95`, and
+P50/P95/P99 session-call latency. The multi-IoU metric is not full COCOeval parity. FP32 and INT8 are evaluated
 separately using the same image set and configuration. The runner does not
 quantize either model.
 
 ## Measurement and metric caveats
 
-- The metric is single-threshold mAP@0.5 by default. It is **not**
-  COCO mAP@[.50:.95].
+- `metrics` reports configurable single-threshold mAP@0.5 by default.
+  `coco_style_metrics` averages AP over IoU thresholds .50:.05:.95. It does
+  not implement full COCOeval area-range, crowd/ignore, or maxDets semantics.
 - Crowd annotations are rejected by the current COCO dataset loader.
 - The benchmark times synchronous session.run only. Image decoding and
   preprocessing are excluded. Throughput is single-stream reciprocal mean
