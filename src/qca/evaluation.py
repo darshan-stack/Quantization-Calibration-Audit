@@ -651,3 +651,159 @@ def compare_evaluations(reference: dict[str, Any], candidate: dict[str, Any]) ->
             else None
         ),
     }
+
+
+def compare_runtime_profiles(
+    reference: dict[str, Any], candidate: dict[str, Any]
+) -> dict[str, Any]:
+    """Compare FP32/INT8 ORT trace placement and operator timings without conflating latency."""
+    reference_profile = reference.get("runtime_profile")
+    candidate_profile = candidate.get("runtime_profile")
+    reference_trace = (
+        reference_profile.get("ort_trace") if isinstance(reference_profile, dict) else None
+    )
+    candidate_trace = (
+        candidate_profile.get("ort_trace") if isinstance(candidate_profile, dict) else None
+    )
+
+    def counts(trace: Any) -> dict[str, int]:
+        raw = trace.get("provider_node_counts", {}) if isinstance(trace, dict) else {}
+        if not isinstance(raw, dict):
+            return {}
+        return {
+            str(provider): int(count)
+            for provider, count in raw.items()
+            if isinstance(provider, str)
+            and isinstance(count, int)
+            and not isinstance(count, bool)
+            and count >= 0
+        }
+
+    fp32_counts = counts(reference_trace)
+    int8_counts = counts(candidate_trace)
+    provider_names = sorted(set(fp32_counts) | set(int8_counts))
+    provider_deltas = {
+        provider: {
+            "fp32_node_events": fp32_counts.get(provider, 0),
+            "int8_node_events": int8_counts.get(provider, 0),
+            "delta_node_events": int8_counts.get(provider, 0) - fp32_counts.get(provider, 0),
+        }
+        for provider in provider_names
+    }
+    requested_provider = candidate.get("provider_requested")
+    cpu_fallback_delta = (
+        int8_counts.get("CPUExecutionProvider", 0)
+        - fp32_counts.get("CPUExecutionProvider", 0)
+    )
+    if reference_trace is None and candidate_trace is None:
+        trace_status = "not_profiled"
+    elif reference_trace is None or candidate_trace is None:
+        trace_status = "incomplete"
+    else:
+        trace_status = "compared"
+
+    def operator_profiles(trace: Any) -> dict[tuple[str, str], dict[str, Any]]:
+        raw = trace.get("provider_operator_profiles", {}) if isinstance(trace, dict) else {}
+        result: dict[tuple[str, str], dict[str, Any]] = {}
+        if not isinstance(raw, dict):
+            return result
+        for provider, operators in raw.items():
+            if not isinstance(provider, str) or not isinstance(operators, dict):
+                continue
+            for operator, values in operators.items():
+                if isinstance(operator, str) and isinstance(values, dict):
+                    result[(provider, operator)] = values
+        return result
+
+    fp32_operators = operator_profiles(reference_trace)
+    int8_operators = operator_profiles(candidate_trace)
+    operator_deltas: list[dict[str, Any]] = []
+    if trace_status == "compared":
+        for provider, operator in sorted(set(fp32_operators) | set(int8_operators)):
+            before = fp32_operators.get((provider, operator), {})
+            after = int8_operators.get((provider, operator), {})
+            before_ms = before.get("compute_time_ms", 0.0)
+            after_ms = after.get("compute_time_ms", 0.0)
+            if not isinstance(before_ms, (int, float)) or isinstance(before_ms, bool):
+                before_ms = 0.0
+            if not isinstance(after_ms, (int, float)) or isinstance(after_ms, bool):
+                after_ms = 0.0
+            delta_ms = float(after_ms) - float(before_ms)
+            operator_deltas.append(
+                {
+                    "provider": provider,
+                    "op_name": operator,
+                    "fp32_node_events": before.get("node_event_count", 0),
+                    "int8_node_events": after.get("node_event_count", 0),
+                    "fp32_trace_duration_ms": float(before_ms),
+                    "int8_trace_duration_ms": float(after_ms),
+                    "trace_duration_delta_ms": delta_ms,
+                    "trace_duration_change_percent": (
+                        delta_ms / float(before_ms) * 100.0 if float(before_ms) > 0 else None
+                    ),
+                }
+            )
+        operator_deltas.sort(
+            key=lambda item: (-abs(item["trace_duration_delta_ms"]), item["provider"], item["op_name"])
+        )
+
+    fp32_latency = reference.get("latency_ms", {})
+    int8_latency = candidate.get("latency_ms", {})
+
+    def latency_value(values: Any, key: str) -> float | None:
+        value = values.get(key) if isinstance(values, dict) else None
+        return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+    latency_comparison: dict[str, Any] = {}
+    for percentile, key in (("mean", "mean_ms"), ("p50", "p50_ms"), ("p95", "p95_ms"), ("p99", "p99_ms")):
+        before = latency_value(fp32_latency, key)
+        after = latency_value(int8_latency, key)
+        latency_comparison[percentile] = {
+            "fp32_ms": before,
+            "int8_ms": after,
+            "change_percent": (
+                (after - before) / before * 100.0
+                if before is not None and after is not None and before > 0
+                else None
+            ),
+        }
+
+    return {
+        "trace_status": trace_status,
+        "requested_provider": requested_provider,
+        "observed_providers_fp32": sorted(fp32_counts),
+        "observed_providers_int8": sorted(int8_counts),
+        "providers_added_after_quantization": sorted(set(int8_counts) - set(fp32_counts)),
+        "providers_removed_after_quantization": sorted(set(fp32_counts) - set(int8_counts)),
+        "provider_node_event_comparison": provider_deltas if trace_status == "compared" else None,
+        "cpu_fallback": {
+            "fp32_node_events": fp32_counts.get("CPUExecutionProvider", 0),
+            "int8_node_events": int8_counts.get("CPUExecutionProvider", 0),
+            "delta_node_events": cpu_fallback_delta,
+            "increased_after_quantization": cpu_fallback_delta > 0,
+            "assessment": (
+                "not_applicable"
+                if requested_provider == "CPUExecutionProvider"
+                else "not_profiled"
+                if trace_status == "not_profiled"
+                else "incomplete"
+                if trace_status == "incomplete"
+                else "increased"
+                if cpu_fallback_delta > 0
+                else "not_increased"
+            ),
+        },
+        "operator_trace_duration_comparison": (
+            operator_deltas[:20] if trace_status == "compared" else None
+        ),
+        "operator_trace_duration_comparison_limit": 20,
+        "model_only_latency_comparison": latency_comparison,
+        "interpretation": (
+            "Provider and operator comparisons are based on ONNX Runtime trace node events. "
+            "Event counts are not unique graph-node counts; accumulated event durations can "
+            "overlap and are not isolated kernel timings. CPU placement is evidence to inspect, "
+            "not proof of a performance regression. Model-only session.run latency is measured "
+            "separately and excludes preprocessing and application overhead. Correlation does "
+            "not establish that a placement change caused a latency change."
+        ),
+    }
