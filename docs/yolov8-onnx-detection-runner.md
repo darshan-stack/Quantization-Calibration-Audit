@@ -68,8 +68,7 @@ runtime/provider metadata, the complete preprocessing/decoder contract (includin
 resize mode, letterbox padding value and alignment in its fingerprint),
 single-IoU mAP, QCA COCO-style `map_50`, `map_75`, and `map_50_95`, and
 P50/P95/P99 session-call latency. The multi-IoU metric is not full COCOeval
-parity. FP32 and INT8 are evaluated
-separately using the same image set and configuration. The runner does not
+parity. FP32 and INT8 are evaluated separately using the same image set and configuration. The runner does not
 quantize either model.
 
 ## Measurement and metric caveats
