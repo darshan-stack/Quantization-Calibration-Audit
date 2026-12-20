@@ -7,12 +7,12 @@ name = "quantization-calibration-audit"
 version = "0.1.0"
 description = "Reproducible calibration and quantization quality auditing for edge AI"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "MIT"
 dependencies = ["pydantic>=2.7,<3", "PyYAML>=6.0", "numpy>=1.26", "psutil>=5.9"]
 
 [project.optional-dependencies]
-onnx = ["onnx>=1.16", "onnxruntime>=1.18", "Pillow>=10"]
+onnx = ["onnx>=1.16", "onnxruntime>=1.18", "Pillow>=13.0.0"]
 api = ["fastapi>=0.115", "uvicorn[standard]>=0.30", "python-multipart>=0.0.9"]
 dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.5", "mypy>=1.10", "httpx2"]
 accelerator = ["pynvml>=11.5"]
@@ -30,7 +30,7 @@ addopts = "-q"
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py311"
 # Nested working copy with its own Docker/benchmark files; lint only the real package.
 extend-exclude = ["Quantization-Calibration-Audit"]
 
