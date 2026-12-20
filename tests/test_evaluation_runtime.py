@@ -366,3 +366,100 @@ def test_runtime_profile_ignores_non_finite_and_negative_durations(tmp_path):
     assert summary["provider_compute_time_ms"] == {}
     assert summary["operator_compute_time_ms"] == {}
     assert summary["slowest_node_events"] == []
+
+
+
+def test_runtime_comparison_identifies_provider_and_operator_changes():
+    fp32 = {
+        "provider_requested": "CUDAExecutionProvider",
+        "latency_ms": {"mean_ms": 10.0, "p50_ms": 9.0, "p95_ms": 15.0, "p99_ms": 18.0},
+        "runtime_profile": {
+            "ort_trace": {
+                "provider_node_counts": {"CUDAExecutionProvider": 8, "CPUExecutionProvider": 1},
+                "provider_operator_profiles": {
+                    "CUDAExecutionProvider": {
+                        "Conv": {"node_event_count": 6, "compute_time_ms": 4.0},
+                        "Relu": {"node_event_count": 2, "compute_time_ms": 1.0},
+                    },
+                    "CPUExecutionProvider": {
+                        "Shape": {"node_event_count": 1, "compute_time_ms": 0.2}
+                    },
+                },
+            }
+        },
+    }
+    int8 = {
+        "provider_requested": "CUDAExecutionProvider",
+        "latency_ms": {"mean_ms": 12.0, "p50_ms": 11.0, "p95_ms": 18.0, "p99_ms": 21.0},
+        "runtime_profile": {
+            "ort_trace": {
+                "provider_node_counts": {"CUDAExecutionProvider": 6, "CPUExecutionProvider": 3},
+                "provider_operator_profiles": {
+                    "CUDAExecutionProvider": {
+                        "Conv": {"node_event_count": 4, "compute_time_ms": 3.0},
+                        "Relu": {"node_event_count": 2, "compute_time_ms": 0.8},
+                    },
+                    "CPUExecutionProvider": {
+                        "Shape": {"node_event_count": 2, "compute_time_ms": 0.5},
+                        "QuantizeLinear": {"node_event_count": 1, "compute_time_ms": 0.4},
+                    },
+                },
+            }
+        },
+    }
+
+    result = evaluation.compare_runtime_profiles(fp32, int8)
+
+    assert result["trace_status"] == "compared"
+    assert result["providers_added_after_quantization"] == []
+    assert result["cpu_fallback"]["fp32_node_events"] == 1
+    assert result["cpu_fallback"]["int8_node_events"] == 3
+    assert result["cpu_fallback"]["delta_node_events"] == 2
+    assert result["cpu_fallback"]["assessment"] == "increased"
+    assert (
+        result["provider_node_event_comparison"]["CUDAExecutionProvider"]["delta_node_events"]
+        == -2
+    )
+    assert result["operator_trace_duration_comparison"][0]["op_name"] in {
+        "Shape", "QuantizeLinear", "Conv", "Relu"
+    }
+    assert result["model_only_latency_comparison"]["mean"]["change_percent"] == 20.0
+    assert result["model_only_latency_comparison"]["p95"]["change_percent"] == 20.0
+    assert "not isolated kernel timings" in result["interpretation"]
+
+
+def test_runtime_comparison_handles_missing_or_unprofiled_traces():
+    unprofiled = {
+        "provider_requested": "CPUExecutionProvider",
+        "latency_ms": {"mean_ms": 2.0, "p50_ms": 1.8, "p95_ms": 3.0, "p99_ms": 3.5},
+        "runtime_profile": {},
+    }
+    result = evaluation.compare_runtime_profiles(unprofiled, unprofiled)
+    assert result["trace_status"] == "not_profiled"
+    assert result["provider_node_event_comparison"] is None
+    assert result["providers_added_after_quantization"] is None
+    assert result["cpu_fallback"]["delta_node_events"] is None
+    assert result["cpu_fallback"]["increased_after_quantization"] is None
+    assert result["operator_trace_duration_comparison"] is None
+    assert result["cpu_fallback"]["assessment"] == "not_applicable"
+    assert result["model_only_latency_comparison"]["mean"]["change_percent"] == 0.0
+
+    partial = dict(unprofiled)
+    partial["runtime_profile"] = {
+        "ort_trace": {"provider_node_counts": {"CPUExecutionProvider": 2}}
+    }
+    incomplete = evaluation.compare_runtime_profiles(unprofiled, partial)
+    assert incomplete["trace_status"] == "incomplete"
+    assert incomplete["provider_node_event_comparison"] is None
+    assert incomplete["providers_added_after_quantization"] is None
+    assert incomplete["cpu_fallback"]["delta_node_events"] is None
+    assert incomplete["cpu_fallback"]["increased_after_quantization"] is None
+    assert incomplete["cpu_fallback"]["assessment"] == "not_applicable"
+
+
+def test_runtime_comparison_does_not_divide_by_zero_latency():
+    result = evaluation.compare_runtime_profiles(
+        {"latency_ms": {"mean_ms": 0.0}, "runtime_profile": {}},
+        {"latency_ms": {"mean_ms": 4.0}, "runtime_profile": {}},
+    )
+    assert result["model_only_latency_comparison"]["mean"]["change_percent"] is None

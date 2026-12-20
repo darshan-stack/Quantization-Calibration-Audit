@@ -20,7 +20,7 @@ from qca.calibration import (
 from qca.config import AuditConfig
 from qca.contracts import ExperimentReport, MetricValue, QualityGate, SliceResult
 from qca.datasets import DatasetManifest, audit_manifest
-from qca.evaluation import compare_evaluations, evaluate_classifier
+from qca.evaluation import compare_evaluations, compare_runtime_profiles, evaluate_classifier
 from qca.html_reporting import write_html_report
 from qca.model_validation import validate_classifier_contract
 from qca.onnx_intake import inspect_onnx_model
@@ -218,6 +218,7 @@ def run_audit(
         profile_output_prefix=int8_profile_prefix,
     )
     comparison = compare_evaluations(fp32, int8)
+    runtime_intelligence = compare_runtime_profiles(fp32, int8)
 
     # Slice comparisons are paired on the same manifest records. A mismatch is a
     # pipeline integrity error, not a reason to silently drop a slice.
@@ -415,6 +416,7 @@ def run_audit(
                 "fp32": fp32["runtime_profile"],
                 "int8": int8["runtime_profile"],
             },
+            "runtime_intelligence": runtime_intelligence,
             "statistical_interpretation": (
                 "Wilson score intervals are marginal accuracy intervals; exact McNemar "
                 "uses paired correctness discordances. Neither alone establishes "
