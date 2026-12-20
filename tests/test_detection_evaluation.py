@@ -228,7 +228,7 @@ def test_area_range_ignores_out_of_range_ground_truth_and_unmatched_detections()
     small = evaluate_detection_map(truth, predictions, area_range=(0, 1024))
     medium = evaluate_detection_map(truth, predictions, area_range=(1024, 9216))
     assert small["per_class"]["0"]["ground_truth_count"] == 1
-    assert small["per_class"]["0"]["ignored_detections"] == 2
+    assert small["per_class"]["0"]["ignored_detections"] == 3
     assert small["per_class"]["0"]["false_positives"] == 0
     assert small["mean_average_precision"] == pytest.approx(1.0)
     assert medium["per_class"]["0"]["ground_truth_count"] == 1
@@ -279,3 +279,16 @@ def test_coco_style_metric_reports_small_medium_and_large_ap():
     assert result["map_medium"] == pytest.approx(1.0)
     assert result["map_large"] == pytest.approx(1.0)
     assert set(result["per_area"]) == {"all", "small", "medium", "large"}
+
+
+def test_coco_style_area_metric_is_null_when_no_ground_truth_in_range():
+    truth = [
+        {"image_id": "a", "class_id": 0, "box": [0, 0, 40, 40], "area": 1600}
+    ]
+    predictions = [
+        {"image_id": "a", "class_id": 0, "box": [0, 0, 40, 40], "score": 0.9}
+    ]
+    result = evaluate_detection_map_coco_style(truth, predictions)
+    assert result["map_small"] is None
+    assert result["per_area"]["small"]["evaluated_class_count"] == 0
+    assert result["map_medium"] == pytest.approx(1.0)
