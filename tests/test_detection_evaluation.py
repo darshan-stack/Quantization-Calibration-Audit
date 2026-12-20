@@ -2,7 +2,9 @@
 
 import pytest
 
-from qca.detection_evaluation import (\n    box_iou, evaluate_detection_map, evaluate_detection_map_coco_style,\n)
+from qca.detection_evaluation import (
+    box_iou, evaluate_detection_map, evaluate_detection_map_coco_style,
+)
 
 
 def test_box_iou_for_identical_and_disjoint_boxes() -> None:
@@ -79,7 +81,7 @@ def test_score_ordered_matching_does_not_reassign_high_confidence_detection():
         {"image_id": "a", "class_id": 0, "box": [4, 0, 14, 10]},
     ]
     predictions = [
-        {"image_id": "a", "class_id": 0, "box": [1, 0, 11, 10], "score": 0.9},
+        {"image_id": "a", "class_id": 0, "box": [3, 0, 13, 10], "score": 0.9},
         {"image_id": "a", "class_id": 0, "box": [0.5, 0, 10.5, 10], "score": 0.8},
     ]
     result = evaluate_detection_map(truth, predictions, iou_threshold=0.5)
