@@ -41,7 +41,9 @@ def _image_tensor(
     mean: tuple[float, float, float],
     std: tuple[float, float, float],
     interpolation: str,
-) -> np.ndarray:
+    resize_mode: str,
+    pad_value: int = 114,
+) -> tuple[np.ndarray, float, float, float, float]:
     try:
         from PIL import Image
     except ImportError as exc:
@@ -53,8 +55,29 @@ def _image_tensor(
     }[interpolation]
     try:
         with Image.open(path) as source:
-            image = source.convert("RGB").resize((width, height), resampling)
+            image = source.convert("RGB")
+            original_width, original_height = image.size
+            if resize_mode == "stretch":
+                resized_width, resized_height = width, height
+                pad_x = pad_y = 0.0
+            elif resize_mode == "letterbox":
+                ratio = min(width / original_width, height / original_height)
+                resized_width = min(width, max(1, round(original_width * ratio)))
+                resized_height = min(height, max(1, round(original_height * ratio)))
+                pad_x = float((width - resized_width) // 2)
+                pad_y = float((height - resized_height) // 2)
+            else:
+                raise DetectionRunnerError("resize_mode must be 'stretch' or 'letterbox'")
+            image = image.resize((resized_width, resized_height), resampling)
+            if resize_mode == "letterbox":
+                canvas = Image.new("RGB", (width, height), (pad_value, pad_value, pad_value))
+                canvas.paste(image, (int(pad_x), int(pad_y)))
+                image = canvas
             array = np.asarray(image, dtype=np.float32)
+            scale_x = resized_width / original_width
+            scale_y = resized_height / original_height
+    except DetectionRunnerError:
+        raise
     except Exception as exc:
         raise DetectionRunnerError(f"Cannot decode image {path.name}: {exc}") from exc
     if color_order == "BGR":
@@ -66,7 +89,8 @@ def _image_tensor(
     )
     if layout == "NCHW":
         array = array.transpose(2, 0, 1)
-    return np.ascontiguousarray(array[None, ...], dtype=np.float32)
+    tensor = np.ascontiguousarray(array[None, ...], dtype=np.float32)
+    return tensor, scale_x, scale_y, pad_x, pad_y
 
 
 def _percentile(values: list[float], percentile: float) -> float:
@@ -90,6 +114,8 @@ def evaluate_yolov8_onnx_detection(
     mean: tuple[float, float, float] = (0.0, 0.0, 0.0),
     std: tuple[float, float, float] = (1.0, 1.0, 1.0),
     interpolation: str = "bilinear",
+    resize_mode: str = "stretch",
+    letterbox_pad_value: int = 114,
     score_threshold: float = 0.25,
     nms_iou_threshold: float = 0.45,
     metric_iou_threshold: float = 0.5,
@@ -101,7 +127,7 @@ def evaluate_yolov8_onnx_detection(
 ) -> dict[str, Any]:
     """Run one YOLOv8 raw-output ONNX model over a COCO bbox dataset.
 
-    Images are stretched to the declared model input size (not letterboxed).
+    Images use the declared stretch or centered letterbox resize policy.
     Timing covers synchronous session.run only; image decode/preprocessing is excluded.
     """
     model = Path(model_path).expanduser().resolve(strict=True)
@@ -120,6 +146,10 @@ def evaluate_yolov8_onnx_detection(
         raise DetectionRunnerError("color_order must be RGB or BGR")
     if interpolation not in {"nearest", "bilinear", "bicubic"}:
         raise DetectionRunnerError("Unsupported interpolation")
+    if resize_mode not in {"stretch", "letterbox"}:
+        raise DetectionRunnerError("resize_mode must be stretch or letterbox")
+    if type(letterbox_pad_value) is not int or not 0 <= letterbox_pad_value <= 255:
+        raise DetectionRunnerError("letterbox_pad_value must be an integer in [0, 255]")
     if input_width < 1 or input_height < 1 or warmup_runs < 0 or repeats < 1:
         raise DetectionRunnerError("Input dimensions/repeats are invalid")
     if not math.isfinite(scale) or scale <= 0:
@@ -189,10 +219,11 @@ def evaluate_yolov8_onnx_detection(
         first_path.relative_to(image_root_path)
     except ValueError as exc:
         raise DetectionRunnerError("Dataset image path escapes image root") from exc
-    warmup_tensor = _image_tensor(
+    warmup_tensor, _, _, _, _ = _image_tensor(
         first_path, width=input_width, height=input_height, layout=input_layout,
         color_order=color_order, scale=scale, mean=mean, std=std,
-        interpolation=interpolation,
+        interpolation=interpolation, resize_mode=resize_mode,
+        pad_value=letterbox_pad_value,
     )
     for _ in range(warmup_runs):
         session.run([output_meta.name], {input_meta.name: warmup_tensor})
@@ -205,10 +236,11 @@ def evaluate_yolov8_onnx_detection(
             image_path.relative_to(image_root_path)
         except ValueError as exc:
             raise DetectionRunnerError("Dataset image path escapes image root") from exc
-        tensor = _image_tensor(
+        tensor, scale_x, scale_y, pad_x, pad_y = _image_tensor(
             image_path, width=input_width, height=input_height, layout=input_layout,
             color_order=color_order, scale=scale, mean=mean, std=std,
-            interpolation=interpolation,
+            interpolation=interpolation, resize_mode=resize_mode,
+            pad_value=letterbox_pad_value,
         )
         raw_output: np.ndarray | None = None
         for _ in range(repeats):
@@ -224,7 +256,7 @@ def evaluate_yolov8_onnx_detection(
             input_width=input_width, input_height=input_height, layout=layout,
             score_threshold=score_threshold, iou_threshold=nms_iou_threshold,
             max_detections=max_detections,
-            scale_x=input_width / original_width, scale_y=input_height / original_height,
+            scale_x=scale_x, scale_y=scale_y, pad_x=pad_x, pad_y=pad_y,
         ))
 
     metrics = evaluate_detection_map(
@@ -260,13 +292,17 @@ def evaluate_yolov8_onnx_detection(
         "runtime": {"onnxruntime_version": ort.__version__,
                     "requested_provider": provider, "active_providers": active_providers},
         "preprocessing": {
-            "method": "stretch", "width": input_width, "height": input_height,
+            "method": resize_mode, "width": input_width, "height": input_height,
+            "letterbox_pad_value": letterbox_pad_value if resize_mode == "letterbox" else None,
+            "letterbox_alignment": "center" if resize_mode == "letterbox" else None,
             "layout": input_layout, "color_order": color_order, "scale": scale,
             "mean": list(mean), "std": list(std), "interpolation": interpolation,
             "fingerprint": hashlib.sha256(json.dumps({
                 "width": input_width, "height": input_height, "layout": input_layout,
                 "color_order": color_order, "scale": scale, "mean": mean, "std": std,
-                "interpolation": interpolation,
+                "interpolation": interpolation, "resize_mode": resize_mode,
+                "letterbox_pad_value": letterbox_pad_value if resize_mode == "letterbox" else None,
+                "letterbox_alignment": "center" if resize_mode == "letterbox" else None,
             }, sort_keys=True).encode()).hexdigest(),
         },
         "decoder": {"name": "yolov8_raw", "layout": layout,
@@ -293,8 +329,8 @@ def evaluate_yolov8_onnx_detection(
                 "contract must be verified against the exact export."
             ),
             (
-                "Images are stretched to the model input size; letterbox preprocessing "
-                "is not implemented."
+                "The selected stretch or centered letterbox resize policy must match "
+                "the exact model export contract."
             ),
             "QCA COCO-style AP/AR summaries are reported; they are not full COCOeval parity.",
             (
