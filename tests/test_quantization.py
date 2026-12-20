@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -112,6 +114,34 @@ def test_non_rewindable_reader_skips_preprocessing_verification(tmp_path):
 
     assert result["status"] == "skipped"
     assert "not rewindable" in result["reason"]
+
+
+
+def test_quantization_falls_back_to_source_when_graph_parity_fails(tmp_path, monkeypatch):
+    import onnxruntime.quantization as ort_quant
+    import qca.quantization as qca_quantization
+
+    source = tmp_path / "conv_bn.onnx"
+    destination = tmp_path / "conv_bn.int8.onnx"
+    _write_conv_bn_model(source)
+    observed = {}
+
+    def reject_prepared_graph(*args, **kwargs):
+        return {"status": "failed", "reason": "deliberate test mismatch"}
+
+    def fake_quantize_static(**kwargs):
+        observed["model_input"] = kwargs["model_input"]
+        Path(kwargs["model_output"]).write_bytes(b"fake-quantized-model")
+
+    monkeypatch.setattr(qca_quantization, "_verify_prepared_model_equivalence", reject_prepared_graph)
+    monkeypatch.setattr(ort_quant, "quantize_static", fake_quantize_static)
+
+    info = quantize_onnx_model(source, destination, _OneSampleReader(), AuditConfig())
+
+    assert info["graph_preprocessing"]["status"] == "fallback"
+    assert info["graph_preprocessing"]["verification"]["status"] == "failed"
+    assert observed["model_input"] == str(source.resolve())
+    assert destination.is_file()
 
 
 def _write_model(path, opset):
