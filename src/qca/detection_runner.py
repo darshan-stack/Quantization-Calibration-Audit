@@ -11,7 +11,10 @@ from typing import Any
 import numpy as np
 
 from qca.detection_dataset import load_coco_detection_dataset
-from qca.detection_evaluation import (\n    evaluate_detection_map,\n    evaluate_detection_map_coco_style,\n)
+from qca.detection_evaluation import (
+    evaluate_detection_map,
+    evaluate_detection_map_coco_style,
+)
 from qca.detector_adapters.yolov8 import decode_yolov8_raw_output
 
 
@@ -271,7 +274,8 @@ def evaluate_yolov8_onnx_detection(
                     "score_threshold": score_threshold, "nms_iou_threshold": nms_iou_threshold,
                     "match_policy": match_policy, "max_detections": max_detections},
         "metrics": metrics,
-        "coco_style_metrics": coco_style_metrics,\n        "coco_style_metrics": coco_style_metrics,
+        "coco_style_metrics": coco_style_metrics,
+        "coco_style_metrics": coco_style_metrics,
         "benchmark": {
             "measurement": "synchronous session.run per image; preprocessing excluded",
             "warmup_runs": warmup_runs, "repeats_per_image": repeats,
