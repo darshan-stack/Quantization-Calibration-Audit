@@ -51,7 +51,16 @@ def _records(records: Sequence[Mapping[str, Any]], *, predictions: bool) -> list
             "class_id": class_id,
             "box": _box(record.get("box", ()), context=f"record {index} box"),
         }
+        box = item["box"]
+        item["area"] = (box[2] - box[0]) * (box[3] - box[1])
         if not predictions:
+            try:
+                area = float(record.get("area", item["area"]))
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"Ground-truth record {index} has an invalid area") from exc
+            if not math.isfinite(area) or area < 0:
+                raise ValueError(f"Ground-truth record {index} area must be finite and non-negative")
+            item["area"] = area
             for flag in ("iscrowd", "ignore"):
                 value = record.get(flag, False)
                 if not isinstance(value, bool):
@@ -140,6 +149,7 @@ def evaluate_detection_map(
     recall_points: int = 101,
     match_policy: str = "greedy",
     max_detections_per_image_category: int | None = None,
+    area_range: tuple[float, float] | None = None,
 ) -> dict[str, Any]:
     """Compute class-wise interpolated AP and macro mAP for decoded detections.
 
@@ -165,6 +175,22 @@ def evaluate_detection_map(
         or max_detections_per_image_category < 1
     ):
         raise ValueError("max_detections_per_image_category must be a positive integer")
+    if area_range is not None:
+        if not isinstance(area_range, (tuple, list)) or len(area_range) != 2:
+            raise ValueError("area_range must be a (minimum, maximum) pair")
+        area_min, area_max = area_range
+        if (
+            not isinstance(area_min, (int, float))
+            or isinstance(area_min, bool)
+            or not isinstance(area_max, (int, float))
+            or isinstance(area_max, bool)
+            or not math.isfinite(area_min)
+            or not math.isfinite(area_max)
+            or area_min < 0
+            or area_max <= area_min
+        ):
+            raise ValueError("area_range bounds must be finite with 0 <= min < max")
+        area_range = (float(area_min), float(area_max))
     if match_policy != "greedy":
         raise ValueError(
             "match_policy must be 'greedy'; global assignment is not valid for "
@@ -178,7 +204,14 @@ def evaluate_detection_map(
     gt_by_key: dict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
     pred_by_class: dict[int, list[dict[str, Any]]] = defaultdict(list)
     for truth in truths:
-        gt_by_key[(truth["image_id"], truth["class_id"])].append(truth)
+        prepared_truth = dict(truth)
+        if area_range is not None:
+            prepared_truth["ignore"] = (
+                truth["ignore"]
+                or truth["area"] < area_range[0]
+                or truth["area"] > area_range[1]
+            )
+        gt_by_key[(truth["image_id"], truth["class_id"])].append(prepared_truth)
     for detection in detections:
         pred_by_class[detection["class_id"]].append(detection)
 
@@ -213,6 +246,14 @@ def evaluate_detection_map(
                 key=lambda item: (-item["score"], item["image_id"], item["box"]),
             )
         flags = _match_predictions(ranked, gt_by_key, class_id, iou_threshold)
+        if area_range is not None:
+            flags = [
+                None if flag is False and (
+                    detection["area"] < area_range[0]
+                    or detection["area"] > area_range[1]
+                ) else flag
+                for detection, flag in zip(ranked, flags, strict=True)
+            ]
         tp = [1.0 if flag is True else 0.0 for flag in flags]
         fp = [1.0 if flag is False else 0.0 for flag in flags]
         ignored_count = sum(flag is None for flag in flags)
@@ -261,6 +302,7 @@ def evaluate_detection_map(
         "match_policy": match_policy,
         "recall_points": recall_points,
         "max_detections_per_image_category": max_detections_per_image_category,
+        "area_range": list(area_range) if area_range is not None else None,
         "mean_average_precision": sum(aps) / len(aps),
         "evaluated_class_count": len(aps),
         "per_class": per_class,
@@ -288,12 +330,12 @@ def evaluate_detection_map_coco_style(
     recall_points: int = 101,
     max_detections_per_image_category: int = 100,
 ) -> dict[str, Any]:
-    """Compute QCA's COCO-style IoU-averaged AP over thresholds .50:.05:.95.
+    """Compute COCO-style bbox AP over IoU thresholds and area ranges.
 
-    This intentionally reuses QCA's decoded-box, confidence-ranked evaluator.
-    It applies COCOeval's default maxDets=100 cap independently per image and
-    category. Area ranges, crowd/ignore handling, and other COCOeval accumulation
-    semantics remain outside this metric contract.
+    Ground-truth area uses COCO annotation area when supplied; otherwise QCA
+    falls back to bbox area for backward-compatible bbox-only records.
+    Detection area is always the decoded bbox area. Range endpoints are
+    inclusive, matching COCOeval's outside-range comparisons.
     """
     if (
         isinstance(max_detections_per_image_category, bool)
@@ -301,55 +343,83 @@ def evaluate_detection_map_coco_style(
         or max_detections_per_image_category < 1
     ):
         raise ValueError("max_detections_per_image_category must be a positive integer")
-    per_threshold = {
-        f"{threshold:.2f}": evaluate_detection_map(
-            ground_truth, predictions, iou_threshold=threshold,
-            recall_points=recall_points,
-            max_detections_per_image_category=max_detections_per_image_category,
-        )
-        for threshold in COCO_STYLE_IOU_THRESHOLDS
+    area_ranges = {
+        "all": (0.0, 1e10),
+        "small": (0.0, 32.0 ** 2),
+        "medium": (32.0 ** 2, 96.0 ** 2),
+        "large": (96.0 ** 2, 1e10),
     }
-    map_50 = per_threshold["0.50"]["mean_average_precision"]
-    map_75 = per_threshold["0.75"]["mean_average_precision"]
-    map_50_95 = sum(
-        result["mean_average_precision"] for result in per_threshold.values()
-    ) / len(per_threshold)
-    class_ids = sorted(per_threshold["0.50"]["per_class"], key=int)
-    per_class = {
-        class_id: {
-            "average_precision_50": per_threshold["0.50"]["per_class"][class_id][
-                "average_precision"
-            ],
-            "average_precision_75": per_threshold["0.75"]["per_class"][class_id][
-                "average_precision"
-            ],
-            "average_precision_50_95": sum(
-                result["per_class"][class_id]["average_precision"]
-                for result in per_threshold.values()
-            ) / len(per_threshold),
-            "ground_truth_count": per_threshold["0.50"]["per_class"][class_id][
-                "ground_truth_count"
-            ],
+
+    def evaluate_area(area_range: tuple[float, float]) -> dict[str, Any]:
+        per_threshold = {
+            f"{threshold:.2f}": evaluate_detection_map(
+                ground_truth,
+                predictions,
+                iou_threshold=threshold,
+                recall_points=recall_points,
+                max_detections_per_image_category=max_detections_per_image_category,
+                area_range=area_range,
+            )
+            for threshold in COCO_STYLE_IOU_THRESHOLDS
         }
-        for class_id in class_ids
+        map_50 = per_threshold["0.50"]["mean_average_precision"]
+        map_75 = per_threshold["0.75"]["mean_average_precision"]
+        map_50_95 = sum(
+            result["mean_average_precision"] for result in per_threshold.values()
+        ) / len(per_threshold)
+        class_ids = sorted(per_threshold["0.50"]["per_class"], key=int)
+        per_class = {
+            class_id: {
+                "average_precision_50": per_threshold["0.50"]["per_class"][class_id][
+                    "average_precision"
+                ],
+                "average_precision_75": per_threshold["0.75"]["per_class"][class_id][
+                    "average_precision"
+                ],
+                "average_precision_50_95": sum(
+                    result["per_class"][class_id]["average_precision"]
+                    for result in per_threshold.values()
+                ) / len(per_threshold),
+                "ground_truth_count": per_threshold["0.50"]["per_class"][class_id][
+                    "ground_truth_count"
+                ],
+            }
+            for class_id in class_ids
+        }
+        return {
+            "map_50": map_50,
+            "map_75": map_75,
+            "map_50_95": map_50_95,
+            "evaluated_class_count": len(class_ids),
+            "per_class": per_class,
+            "per_iou_threshold": per_threshold,
+        }
+
+    per_area = {
+        label: evaluate_area(bounds) for label, bounds in area_ranges.items()
     }
+    all_area = per_area["all"]
     return {
         "metric": "QCA_COCO_STYLE_mAP@[.50:.95]",
         "iou_thresholds": list(COCO_STYLE_IOU_THRESHOLDS),
         "recall_points": recall_points,
         "max_detections_per_image_category": max_detections_per_image_category,
-        "map_50": map_50,
-        "map_75": map_75,
-        "map_50_95": map_50_95,
-        "mean_average_precision": map_50_95,
-        "evaluated_class_count": len(class_ids),
-        "per_class": per_class,
-        "per_iou_threshold": per_threshold,
+        "map_50": all_area["map_50"],
+        "map_75": all_area["map_75"],
+        "map_50_95": all_area["map_50_95"],
+        "mean_average_precision": all_area["map_50_95"],
+        "map_small": per_area["small"]["map_50_95"],
+        "map_medium": per_area["medium"]["map_50_95"],
+        "map_large": per_area["large"]["map_50_95"],
+        "evaluated_class_count": all_area["evaluated_class_count"],
+        "per_class": all_area["per_class"],
+        "per_area": per_area,
+        "per_iou_threshold": all_area["per_iou_threshold"],
         "compatibility": {
             "full_cocoeval_parity": False,
             "excluded_semantics": [
-                "COCO area-range metrics",
-                "COCOeval image/category accumulation and maxDets=1/10 summaries",
+                "COCOeval maxDets=1/10 summaries",
+                "complete COCOeval image/category accumulation details",
             ],
         },
     }
