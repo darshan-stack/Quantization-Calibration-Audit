@@ -216,7 +216,7 @@ Run `qca <command> --help` for the full flag list.
 
 ## 📉 Baseline Registry & Regression Gates
 
-Baselines are keyed by a SHA-256 fingerprint over the model hash, dataset manifest hash, preprocessing fingerprint, provider, thread settings and quantization configuration. A candidate is matched to its baseline automatically.
+Baselines are keyed by a versioned SHA-256 fingerprint over the model hash, dataset manifest hash, preprocessing fingerprint, requested and active execution providers, thread settings, quantization configuration, ONNX Runtime / Python / NumPy versions, and the recorded host fingerprint (platform, OS release, CPU architecture / processor metadata and logical CPU count). This prevents automatic comparisons across materially different recorded runtimes or hosts. Host metadata is descriptive—not proof of identical hardware, accelerator model, power limits or execution behavior. The key format is validated before registry file access. Existing baselines created with the previous key scheme will not auto-match; register them again under the new version.
 
 ```bash
 # Register the approved run

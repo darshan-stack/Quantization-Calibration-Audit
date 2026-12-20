@@ -34,7 +34,19 @@ def _make_report(
                     "intra_op_num_threads": 0,
                     "inter_op_num_threads": 0,
                     "quantization": {"format": "QDQ", "activation_type": "QUInt8"},
-                }
+                },
+                "environment": {
+                    "onnxruntime": "1.20.0",
+                    "python": "3.12.1",
+                    "numpy": "2.1.0",
+                    "platform": "Linux-test",
+                    "system": "Linux",
+                    "release": "6.8.0",
+                    "machine": "x86_64",
+                    "processor": "test-cpu",
+                    "logical_cpu_count": 8,
+                    "execution_providers_active": ["CPUExecutionProvider"],
+                },
             }
         },
     )
@@ -85,8 +97,38 @@ def test_baseline_registry_delete(tmp_path: Path):
     assert registry.get_baseline(key) is None
 
     # Delete non-existent
-    deleted = registry.delete_baseline("nonexistent")
+    deleted = registry.delete_baseline("0" * 32)
     assert not deleted
+
+
+def test_baseline_identity_includes_runtime_and_target_fingerprint(tmp_path: Path):
+    registry = BaselineRegistry(tmp_path)
+    original = _make_report("run-original")
+    original_key = registry._compute_baseline_key(original)
+
+    runtime_change = _make_report("run-runtime-change")
+    runtime_change.diagnostics["provenance"]["environment"]["onnxruntime"] = "1.21.0"
+    assert registry._compute_baseline_key(runtime_change) != original_key
+
+    target_change = _make_report("run-target-change")
+    target_change.diagnostics["provenance"]["environment"]["machine"] = "aarch64"
+    assert registry._compute_baseline_key(target_change) != original_key
+
+
+@pytest.mark.parametrize("invalid_key", ["../outside", "a" * 31, "A" * 32, "g" * 32, ""])
+def test_baseline_registry_rejects_invalid_keys_before_file_access(
+    tmp_path: Path, invalid_key: str
+):
+    registry = BaselineRegistry(tmp_path)
+    outside = tmp_path.parent / "outside.json"
+    outside.write_text("sentinel", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="Invalid baseline key"):
+        registry.get_baseline(invalid_key)
+    with pytest.raises(ValueError, match="Invalid baseline key"):
+        registry.delete_baseline(invalid_key)
+
+    assert outside.read_text(encoding="utf-8") == "sentinel"
 
 
 def test_compare_reports_no_regression(tmp_path: Path):

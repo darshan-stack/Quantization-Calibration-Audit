@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -24,8 +25,12 @@ class BaselineRegistry:
     - Dataset manifest SHA-256
     - Preprocessing fingerprint
     - Execution provider
-    - Thread configuration
-    - Quantization settings
+    - Thread configuration and quantization settings
+    - ONNX Runtime / Python / NumPy versions
+    - Recorded host and active execution-provider fingerprint
+
+    The key schema is versioned so future identity changes cannot silently
+    collide with baselines created under an older definition.
     """
 
     def __init__(self, registry_dir: str | Path):
@@ -47,36 +52,54 @@ class BaselineRegistry:
             json.dumps(self._index, indent=2, sort_keys=True), encoding="utf-8"
         )
 
-    def _compute_baseline_key(self, report: ExperimentReport) -> str:
-        """Compute a deterministic key for the baseline."""
-        model_sha = report.model.get("source_sha256", "")
-        dataset_sha = report.datasets.get("manifest_sha256", "")
-        preprocessing_sha = report.datasets.get("calibration", {}).get(
-            "preprocessing_fingerprint", ""
-        )
-        provider = report.environment.get("execution_provider_requested", "")
-        intra_threads = report.diagnostics.get("provenance", {}).get("settings", {}).get(
-            "intra_op_num_threads", 0
-        )
-        inter_threads = report.diagnostics.get("provenance", {}).get("settings", {}).get(
-            "inter_op_num_threads", 0
-        )
-        quant_settings = report.diagnostics.get("provenance", {}).get("settings", {}).get(
-            "quantization", {}
-        )
-        quant_key = json.dumps(quant_settings, sort_keys=True)
+    @staticmethod
+    def _validate_key(key: str) -> str:
+        """Reject malformed keys before using them in registry paths."""
+        if not isinstance(key, str) or re.fullmatch(r"[a-f0-9]{32}", key) is None:
+            raise ValueError("Invalid baseline key: expected 32 lowercase hexadecimal characters")
+        return key
 
-        key_parts = [
-            model_sha,
-            dataset_sha,
-            preprocessing_sha,
-            provider,
-            str(intra_threads),
-            str(inter_threads),
-            quant_key,
-        ]
-        key_string = "|".join(key_parts)
-        return hashlib.sha256(key_string.encode()).hexdigest()[:32]
+    def _compute_baseline_key(self, report: ExperimentReport) -> str:
+        """Compute a deterministic, versioned identity for a baseline."""
+        provenance = report.diagnostics.get("provenance", {})
+        settings = provenance.get("settings", {})
+        environment = provenance.get("environment", {})
+        target = {
+            "platform": environment.get("platform"),
+            "system": environment.get("system"),
+            "release": environment.get("release"),
+            "machine": environment.get("machine"),
+            "processor": environment.get("processor"),
+            "logical_cpu_count": environment.get("logical_cpu_count"),
+            "active_execution_providers": environment.get("execution_providers_active", []),
+        }
+        runtime = {
+            "onnxruntime": environment.get("onnxruntime"),
+            "python": environment.get("python"),
+            "numpy": environment.get("numpy"),
+        }
+        identity = {
+            "key_schema": 2,
+            "model_sha256": report.model.get("source_sha256", ""),
+            "dataset_manifest_sha256": report.datasets.get("manifest_sha256", ""),
+            "preprocessing_fingerprint": report.datasets.get("calibration", {}).get(
+                "preprocessing_fingerprint", ""
+            ),
+            "execution_provider_requested": report.environment.get(
+                "execution_provider_requested", settings.get("execution_provider_requested", "")
+            ),
+            "thread_settings": {
+                "intra_op_num_threads": settings.get("intra_op_num_threads", 0),
+                "inter_op_num_threads": settings.get("inter_op_num_threads", 0),
+            },
+            "quantization": settings.get("quantization", {}),
+            "runtime": runtime,
+            "target": target,
+        }
+        canonical = json.dumps(
+            identity, sort_keys=True, separators=(",", ":"), ensure_ascii=True, default=str
+        )
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:32]
 
     def register_baseline(self, report: ExperimentReport, name: str | None = None) -> str:
         """Register an audit report as a baseline.
@@ -111,6 +134,7 @@ class BaselineRegistry:
 
     def get_baseline(self, key: str) -> ExperimentReport | None:
         """Retrieve a baseline report by key."""
+        key = self._validate_key(key)
         baseline_path = self.registry_dir / f"{key}.json"
         if not baseline_path.exists():
             return None
@@ -136,6 +160,7 @@ class BaselineRegistry:
 
     def delete_baseline(self, key: str) -> bool:
         """Delete a baseline by key."""
+        key = self._validate_key(key)
         baseline_path = self.registry_dir / f"{key}.json"
         if baseline_path.exists():
             baseline_path.unlink()
