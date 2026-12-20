@@ -781,8 +781,9 @@ def test_qca_category_isolation_and_macro_average_match_cocoeval() -> None:
     assert qca["map_50_95"] == pytest.approx(
         float(np.mean(list(expected_per_class.values()))), abs=1e-10
     )
-    assert qca["per_class"]["3"]["false_positives"] == 1
-    assert qca["per_class"]["8"]["false_positives"] == 1
+    threshold_metrics = qca["per_iou_threshold"]["0.50"]["per_class"]
+    assert threshold_metrics["3"]["false_positives"] == 1
+    assert threshold_metrics["8"]["false_positives"] == 1
     assert qca["per_area"]["all"]["average_recall_100"] == pytest.approx(
         float(np.mean(list(expected_recall.values()))), abs=1e-10
     )
