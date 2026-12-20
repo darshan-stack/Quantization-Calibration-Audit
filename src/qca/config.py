@@ -15,6 +15,11 @@ class AuditConfig(BaseModel):
     project_name: str = "Quantization Calibration Audit"
     output_dir: Path = Path("runs")
     max_accuracy_drop_pp: float = Field(default=1.0, ge=0.0)
+    min_slice_samples: int = Field(
+        default=0,
+        ge=0,
+        description="Slices with fewer samples are flagged in diagnostics and warnings, not gated.",
+    )
     warmup_runs: int = Field(default=10, ge=0)
     benchmark_runs: int = Field(default=100, ge=1)
     intra_op_num_threads: int = Field(default=0, ge=0)

@@ -44,9 +44,14 @@ qca evaluate-detection-pair model.fp32.onnx model.int8.onnx \
   --scale 0.00392156862745098 \
   --mean 0,0,0 --std 1,1,1 \
   --warmup-runs 10 --repeats 3 \
+  --match-policy greedy \
   --provider CPUExecutionProvider \
   --output runs/detection-pair.json
 ```
+
+`--match-policy` defaults to `greedy` (highest-IoU unmatched ground truth in
+score order). Use `optimal` for per-image Hungarian one-to-one assignment; see
+[`detection-metrics.md`](detection-metrics.md).
 
 The category IDs must include every COCO category and be ordered exactly as
 the model's class channels. --layout is the detector output layout, while

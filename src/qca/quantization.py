@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -71,6 +72,7 @@ def quantize_onnx_model(
             QuantType,
             quantize_static,
         )
+        from onnxruntime.quantization.shape_inference import quant_pre_process
     except ImportError as exc:
         raise RuntimeError("Install the ONNX extra: pip install -e '.[onnx]'") from exc
 
@@ -83,17 +85,64 @@ def quantize_onnx_model(
         "Entropy": CalibrationMethod.Entropy,
         "Percentile": CalibrationMethod.Percentile,
     }
-    quantize_static(
-        model_input=str(source),
-        model_output=str(destination),
-        calibration_data_reader=reader,
-        quant_format=format_map[config.quant_format],
-        activation_type=activation_map[config.activation_type],
-        weight_type=weight_map[config.weight_type],
-        calibrate_method=method_map[config.calibration_method],
-        per_channel=config.per_channel,
-        reduce_range=config.reduce_range,
-    )
+    with tempfile.TemporaryDirectory(prefix="qca-quant-pre-") as temporary:
+        prepared_path = Path(temporary) / "prepared.onnx"
+        optimized_path = Path(temporary) / "optimized.onnx"
+        try:
+            import onnxruntime as ort
+
+            # quant_pre_process only runs ORT_ENABLE_BASIC, which does not fuse
+            # BatchNormalization into Conv; quantizing unfused BN collapses accuracy.
+            options = ort.SessionOptions()
+            options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_EXTENDED
+            options.optimized_model_filepath = str(optimized_path)
+            session = ort.InferenceSession(
+                str(source),
+                sess_options=options,
+                providers=["CPUExecutionProvider"],
+                # Keep standard ONNX ops; FusedConv/FusedGemm are not in ORT's QDQ registry.
+                disabled_optimizers=[
+                    "ConvActivationFusion",
+                    "ConvAddActivationFusion",
+                    "GemmActivationFusion",
+                ],
+            )
+            del session
+            quant_pre_process(
+                str(optimized_path),
+                str(prepared_path),
+                skip_symbolic_shape=True,
+                skip_optimization=True,
+            )
+            model_input = prepared_path
+            preprocessing_info: dict[str, Any] = {
+                "status": "applied",
+                "method": (
+                    "onnxruntime graph optimization ORT_ENABLE_EXTENDED + "
+                    "quant_pre_process shape inference"
+                ),
+            }
+        except Exception as exc:
+            model_input = source
+            preprocessing_info = {
+                "status": "failed",
+                "method": (
+                    "onnxruntime graph optimization ORT_ENABLE_EXTENDED + "
+                    "quant_pre_process shape inference"
+                ),
+                "reason": f"{type(exc).__name__}: {exc}",
+            }
+        quantize_static(
+            model_input=str(model_input),
+            model_output=str(destination),
+            calibration_data_reader=reader,
+            quant_format=format_map[config.quant_format],
+            activation_type=activation_map[config.activation_type],
+            weight_type=weight_map[config.weight_type],
+            calibrate_method=method_map[config.calibration_method],
+            per_channel=config.per_channel,
+            reduce_range=config.reduce_range,
+        )
     if not destination.is_file() or destination.stat().st_size == 0:
         raise RuntimeError("ONNX Runtime did not produce a non-empty quantized model")
     return {
@@ -106,6 +155,7 @@ def quantize_onnx_model(
         "calibration_method": config.calibration_method,
         "per_channel": config.per_channel,
         "reduce_range": config.reduce_range,
+        "graph_preprocessing": preprocessing_info,
         "calibration": reader.summary(),
     }
 

@@ -81,6 +81,7 @@ Every stage is **deterministic and auditable**. The same config, model hash, dat
 | `onnx` | `onnx`, `onnxruntime`, `Pillow` | Quantization, evaluation and model tooling |
 | `api` | `fastapi`, `uvicorn[standard]`, `python-multipart` | REST API and web laboratory backend |
 | `dev` | `pytest`, `pytest-cov`, `ruff`, `mypy`, `httpx2` | Tests, linting and type checking |
+| `accelerator` | `pynvml` | Optional NVML memory/power profiling for CUDA-class providers |
 
 Pinned direct dependencies are also available in [`requirements.lock`](requirements.lock) (and [`requirements.txt`](requirements.txt)).
 
@@ -180,6 +181,10 @@ A completed run writes to `runs/<timestamp>-<run-id>/`:
 
 > **Real-world note:** On a default MinMax configuration a model can legitimately show a large accuracy drop and a `FAIL` gate. That is the tool working correctly — tune calibration method, per-channel settings or quantization scheme before shipping.
 
+**Reproducible smoke fixture:** `configs/audit.fixture.yaml` runs the full pipeline on the tracked
+[`fixtures/example`](fixtures/example) model and dataset. Regenerate it with
+`python scripts/generate_example_fixture.py`; its synthetic contents are CC0-1.0 licensed.
+
 ---
 
 ## 🧭 CLI Reference
@@ -199,7 +204,7 @@ qca <command> [options]
 | `optimize` | Bounded validation-only PTQ candidate search | `qca optimize configs/audit.example.yaml --output-dir runs/search --max-candidates 3` |
 | `debug-quantization` | Instrument graphs or diff FP32/INT8 activations | `qca debug-quantization fp32.onnx int8.onnx --output-dir runs/debug --sample-limit 8` |
 | `validate-detection-dataset` | Validate COCO-style detection annotations and images | `qca validate-detection-dataset annotations.json --image-root images` |
-| `evaluate-detection-pair` | Compare FP32 and INT8 YOLOv8 raw ONNX models | `qca evaluate-detection-pair fp32.onnx int8.onnx annotations.json --image-root images --layout BCN --category-ids 0 --input-width 640 --input-height 640` |
+| `evaluate-detection-pair` | Compare FP32 and INT8 YOLOv8 raw ONNX models (`--match-policy greedy\|optimal`) | `qca evaluate-detection-pair fp32.onnx int8.onnx annotations.json --image-root images --layout BCN --category-ids 0 --input-width 640 --input-height 640` |
 | `baseline register` | Register an audit report as a baseline | `qca baseline register runs/<id>/audit.json --name mobv2-prod` |
 | `baseline list` | List registered baselines | `qca baseline list` |
 | `baseline compare` | Gate a candidate report against a baseline | `qca baseline compare runs/<id>/audit.json --output gate.json` |
@@ -243,8 +248,9 @@ The comparison JSON contains `accuracy`, `latency`, `model_size`, `overall_passe
 | **Paired analysis** | Exact McNemar test over identically ordered samples |
 | **Latency** | Nearest-rank p50 / p95 / p99, mean and sample counts for both models |
 | **Model footprint** | Serialized FP32 vs INT8 size and reduction percentage |
-| **Runtime profile** | Process RSS/VMS, system memory, CPU topology, platform, active/available providers; optional ORT trace event summary |
-| **Quality gates** | Accuracy-drop gate (always) and optional latency gate, with explicit pass/fail state |
+| **Runtime profile** | Process RSS/VMS, system memory, CPU topology, platform, active/available providers; optional ORT trace event summary; NVML accelerator memory/power when a CUDA-class provider is active (otherwise `not_applicable`) |
+| **Quality gates** | Accuracy-drop gate (always) and optional latency gate, with explicit pass/fail state; slices below `min_slice_samples` are flagged, not gated |
+| **Segmentation metrics** | `qca.segmentation_evaluation`: polygon rasterization, mask IoU and mask mAP for decoded masks |
 | **Provenance** | Model, dataset and preprocessing hashes; config snapshot; sample ordering; environment fingerprint |
 
 ### Debugging a quality drop
@@ -328,12 +334,15 @@ Quantization-Calibration-Audit/
 ├── docs/                      # Architecture, contracts, metrics and workflows
 │   └── assets/                # Animated 3D SVG artwork used in this README
 ├── examples/                  # Local sample model/dataset (gitignored)
+├── fixtures/example/          # Tracked reproducible CC0-1.0 smoke fixture
 ├── scripts/generate_sbom.py   # CycloneDX 1.5 SBOM generator
+├── scripts/generate_example_fixture.py  # Rebuild the tracked fixture
 ├── src/qca/
 │   ├── cli.py                 # `qca` command-line interface
 │   ├── pipeline.py            # End-to-end audit orchestration
 │   ├── evaluation.py          # Paired classification evaluation + profiling
 │   ├── detection_*.py         # YOLOv8 detection runner and metrics
+│   ├── segmentation_evaluation.py  # Mask/polygon IoU and mask mAP
 │   ├── quantization.py        # Static PTQ via ONNX Runtime
 │   ├── calibration.py         # Deterministic calibration selection
 │   ├── optimization_search.py # Bounded validation-only PTQ search
@@ -367,7 +376,7 @@ mypy src/qca --ignore-missing-imports
 python scripts/generate_sbom.py --output sbom.cdx.json
 ```
 
-CI runs on every push and pull request: **tests** on Python 3.10, 3.11 and 3.12, **lint** (ruff + mypy) and **build** (`uv build` artifact upload).
+CI runs on every push and pull request: **tests** on Python 3.10, 3.11 and 3.12, **lint** (ruff + mypy), **security** (SBOM generation/upload + `pip-audit` on `requirements.txt`) and **build** (`uv build` artifact upload).
 
 ---
 
@@ -375,9 +384,9 @@ CI runs on every push and pull request: **tests** on Python 3.10, 3.11 and 3.12,
 
 QCA is intentionally honest about what it can and cannot prove:
 
-- **Classification is the primary supported task.** Detection is supported for YOLOv8 raw ONNX outputs with single-IoU AP; segmentation and richer detection matching policies are on the [roadmap](docs/production-roadmap.md).
+- **Classification is the primary supported task.** Detection is supported for YOLOv8 raw ONNX outputs with `greedy` or `optimal` one-to-one matching and single-IoU AP. Segmentation metrics accept decoded masks or polygons; model-specific segmentation decoding is not implemented.
 - **Latency is environment-specific.** Numbers reflect the host, provider, thread settings and model used. Do not compare latency across different hardware or runtime versions; compare only against a baseline captured in the same environment.
-- **No fabricated power or accelerator-memory claims.** Runtime profiling reports process/host memory and CPU topology. Accelerator power and device memory require vendor-specific sensors and are only reported when actually measured.
+- **No fabricated power or accelerator-memory claims.** Runtime profiling reports process/host memory and CPU topology. Accelerator power and device memory are reported only when actually measured through NVML (`qca[accelerator]`) on a CUDA-class provider; otherwise the status is `not_applicable` or `unavailable`.
 - **Confidence intervals depend on sample size.** Wilson intervals widen for small slices; always read the interval and the slice sample count together.
 - **Default PTQ can hurt accuracy.** A `FAIL` gate on a default MinMax configuration is a valid finding — it means calibration method, per-channel settings or activation scheme should be tuned before shipping.
 
@@ -399,7 +408,8 @@ See [`docs/ENGINEERING_REFERENCE.md`](docs/ENGINEERING_REFERENCE.md), [`docs/end
 | [`docs/runtime-profiling.md`](docs/runtime-profiling.md) | Host profiling and ORT traces |
 | [`docs/yolov8-onnx-adapter.md`](docs/yolov8-onnx-adapter.md) | YOLOv8 ONNX adapter |
 | [`docs/yolov8-onnx-detection-runner.md`](docs/yolov8-onnx-detection-runner.md) | Detection runner and metrics |
-| [`docs/detection-metrics.md`](docs/detection-metrics.md) | Detection metric definitions |
+| [`docs/detection-metrics.md`](docs/detection-metrics.md) | Detection metric definitions and matching policies |
+| [`docs/segmentation-metrics.md`](docs/segmentation-metrics.md) | Segmentation mask/polygon metrics |
 | [`docs/coco-detection-dataset.md`](docs/coco-detection-dataset.md) | COCO dataset layout |
 | [`docs/production-roadmap.md`](docs/production-roadmap.md) | Remaining work and scope boundaries |
 
@@ -416,7 +426,8 @@ See [`docs/ENGINEERING_REFERENCE.md`](docs/ENGINEERING_REFERENCE.md), [`docs/end
 
 ## 📄 License
 
-Released under the [MIT License](LICENSE).
+Released under the [MIT License](LICENSE). The generated synthetic fixture under
+[`fixtures/example`](fixtures/example) is dedicated to the public domain under CC0-1.0.
 
 <div align="center">
 

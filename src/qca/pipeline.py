@@ -278,6 +278,27 @@ def run_audit(
             )
         )
 
+    flagged_slices = [
+        slice_result.name
+        for slice_result in slice_results
+        if 0 < config.min_slice_samples and slice_result.count < config.min_slice_samples
+    ]
+    slice_support = {
+        "min_slice_samples": config.min_slice_samples,
+        "flagged_slices": flagged_slices,
+        "gated": False,
+        "interpretation": (
+            "Slices below the configured minimum sample count are flagged for review; "
+            "they do not affect gate pass/fail status."
+        ),
+    }
+    slice_support_warnings = [
+        (
+            f"Slice {name!r} has {next(s.count for s in slice_results if s.name == name)} "
+            f"samples, below min_slice_samples={config.min_slice_samples}; flagged, not gated."
+        )
+        for name in flagged_slices
+    ]
     status = "passed" if all(gate.passed for gate in gates) else "failed"
     provenance = build_provenance(
         config=config,
@@ -399,11 +420,13 @@ def run_audit(
                 "uses paired correctness discordances. Neither alone establishes "
                 "deployment safety."
             ),
+            "slice_support": slice_support,
         },
         warnings=[
             "Initial evaluator: single-input image classification with integer class-index labels.",
             *representativeness["warnings"],
             *warnings_list,
+            *slice_support_warnings,
             (
                 "Accuracy confidence intervals use the 95% Wilson score method; interpret "
                 "cautiously for small or non-representative evaluation sets."

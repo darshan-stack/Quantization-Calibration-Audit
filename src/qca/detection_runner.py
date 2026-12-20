@@ -90,6 +90,7 @@ def evaluate_yolov8_onnx_detection(
     score_threshold: float = 0.25,
     nms_iou_threshold: float = 0.45,
     metric_iou_threshold: float = 0.5,
+    match_policy: str = "greedy",
     max_detections: int = 300,
     warmup_runs: int = 5,
     repeats: int = 1,
@@ -105,6 +106,8 @@ def evaluate_yolov8_onnx_detection(
         raise DetectionRunnerError("model_path must point to an existing .onnx file")
     if layout not in {"BCN", "BNC"}:
         raise DetectionRunnerError("layout must be explicitly declared as BCN or BNC")
+    if match_policy not in {"greedy", "optimal"}:
+        raise DetectionRunnerError("match_policy must be 'greedy' or 'optimal'")
     if input_layout not in {"NCHW", "NHWC"}:
         raise DetectionRunnerError("input_layout must be NCHW or NHWC")
     if color_order not in {"RGB", "BGR"}:
@@ -219,7 +222,10 @@ def evaluate_yolov8_onnx_detection(
         ))
 
     metrics = evaluate_detection_map(
-        dataset["ground_truth"], predictions, iou_threshold=metric_iou_threshold
+        dataset["ground_truth"],
+        predictions,
+        iou_threshold=metric_iou_threshold,
+        match_policy=match_policy,
     )
     mean_latency = float(np.mean(latencies_ms))
     return {
@@ -257,7 +263,7 @@ def evaluate_yolov8_onnx_detection(
         "decoder": {"name": "yolov8_raw", "layout": layout,
                     "category_ids_in_model_order": category_ids,
                     "score_threshold": score_threshold, "nms_iou_threshold": nms_iou_threshold,
-                    "max_detections": max_detections},
+                    "match_policy": match_policy, "max_detections": max_detections},
         "metrics": metrics,
         "benchmark": {
             "measurement": "synchronous session.run per image; preprocessing excluded",

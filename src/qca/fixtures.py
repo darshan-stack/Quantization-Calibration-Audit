@@ -21,9 +21,6 @@ except ImportError:  # pragma: no cover - optional dependency
     numpy_helper = None  # type: ignore[assignment]
 
 
-MODEL_FINGERPRINT = "sha256:7f2a8b4e9c1d5f6a3b8e9c2d1f0a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1"
-
-
 def _write_classifier(path: Path) -> None:
     """Write a tiny real Conv classifier suitable for CPU static QDQ quantization."""
     if onnx is None or helper is None or numpy_helper is None or TensorProto is None:
@@ -78,17 +75,11 @@ def ensure_classifier_fixture(*, cache_dir: Path | None = None) -> Path:
     temp_path = cache_dir / "classifier.onnx.tmp"
     _write_classifier(temp_path)
     actual_hash = hashlib.sha256(temp_path.read_bytes()).hexdigest()
-    fingerprint = f"sha256:{actual_hash}"
     cached_path = cache_dir / f"classifier-{actual_hash[:16]}.onnx"
 
     if cached_path.exists():
         temp_path.unlink(missing_ok=True)
         return cached_path
-
-    # Verify the fingerprint matches our expected constant
-    if fingerprint != MODEL_FINGERPRINT:
-        # Update the constant if the model structure changes
-        pass
 
     temp_path.rename(cached_path)
     return cached_path

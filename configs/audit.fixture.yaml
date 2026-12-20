@@ -1,0 +1,34 @@
+# Reproducible smoke-test audit on the tracked synthetic fixture.
+project_name: QCA Example Fixture Audit
+
+model_path: ../fixtures/example/model/classifier.onnx
+dataset_manifest: ../fixtures/example/dataset/manifest.json
+dataset_root: ../fixtures/example/dataset
+output_dir: ../runs
+
+max_accuracy_drop_pp: 100.0
+warmup_runs: 1
+benchmark_runs: 2
+calibration_samples: 2
+seed: 17
+
+quant_format: QDQ
+activation_type: QUInt8
+weight_type: QInt8
+calibration_method: MinMax
+per_channel: true
+reduce_range: false
+
+execution_provider: CPUExecutionProvider
+evaluation_split: validation
+
+preprocessing:
+  input_name: images
+  height: 8
+  width: 8
+  layout: NCHW
+  color_order: RGB
+  scale: 0.00392156862745098
+  mean: [0.0, 0.0, 0.0]
+  std: [1.0, 1.0, 1.0]
+  interpolation: bilinear
