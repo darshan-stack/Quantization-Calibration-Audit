@@ -117,6 +117,7 @@ def test_non_rewindable_reader_skips_preprocessing_verification(tmp_path):
 
 def test_quantization_falls_back_to_source_when_graph_parity_fails(tmp_path, monkeypatch):
     import onnxruntime.quantization as ort_quant
+
     import qca.quantization as qca_quantization
 
     source = tmp_path / "conv_bn.onnx"
