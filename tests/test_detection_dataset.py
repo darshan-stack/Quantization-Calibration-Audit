@@ -28,7 +28,11 @@ def test_loads_coco_xywh_and_converts_to_xyxy(tmp_path):
     annotation_file, image_root = _dataset(tmp_path)
     result = load_coco_detection_dataset(annotation_file, image_root)
     assert result["ground_truth"] == [
-        {"image_id": "7", "class_id": 3, "box": [10.0, 12.0, 40.0, 32.0]}
+        {
+            "image_id": "7", "class_id": 3,
+            "box": [10.0, 12.0, 40.0, 32.0],
+            "iscrowd": False, "ignore": False,
+        }
     ]
     assert result["image_count"] == 1
     assert len(result["images"][0]["sha256"]) == 64
