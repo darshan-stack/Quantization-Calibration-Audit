@@ -59,7 +59,9 @@ def _records(records: Sequence[Mapping[str, Any]], *, predictions: bool) -> list
             except (TypeError, ValueError) as exc:
                 raise ValueError(f"Ground-truth record {index} has an invalid area") from exc
             if not math.isfinite(area) or area < 0:
-                raise ValueError(f"Ground-truth record {index} area must be finite and non-negative")
+                raise ValueError(
+                    f"Ground-truth record {index} area must be finite and non-negative"
+                )
             item["area"] = area
             for flag in ("iscrowd", "ignore"):
                 value = record.get(flag, False)
