@@ -159,3 +159,97 @@ def test_thread_counts_must_be_non_negative(tmp_path):
             split="validation",
             intra_op_num_threads=-1,
         )
+
+
+
+def test_provider_registration_is_not_reported_as_execution_evidence():
+    evidence = evaluation._provider_execution_evidence(
+        "CUDAExecutionProvider",
+        ["CUDAExecutionProvider", "CPUExecutionProvider"],
+        ["CUDAExecutionProvider", "CPUExecutionProvider"],
+    )
+
+    assert evidence["requested_provider_available"] is True
+    assert evidence["requested_provider_registered"] is True
+    assert evidence["cpu_fallback_registered"] is True
+    assert evidence["trace_enabled"] is False
+    assert evidence["assessment"] == "not_profiled"
+    assert evidence["observed_provider_node_event_counts"] is None
+    assert evidence["requested_provider_node_events"] is None
+
+
+def test_provider_execution_evidence_reports_observed_fallback_nodes():
+    evidence = evaluation._provider_execution_evidence(
+        "CUDAExecutionProvider",
+        ["CUDAExecutionProvider", "CPUExecutionProvider"],
+        ["CUDAExecutionProvider", "CPUExecutionProvider"],
+        {
+            "node_event_count": 5,
+            "provider_node_counts": {
+                "CUDAExecutionProvider": 3,
+                "CPUExecutionProvider": 2,
+            },
+        },
+    )
+
+    assert evidence["trace_enabled"] is True
+    assert evidence["trace_status"] == "observed"
+    assert evidence["assessment"] == "requested_provider_and_other_providers_observed"
+    assert evidence["observed_node_event_count"] == 5
+    assert evidence["requested_provider_node_events"] == 3
+    assert evidence["other_provider_node_events"] == 2
+    assert evidence["other_observed_providers"] == ["CPUExecutionProvider"]
+    assert evidence["requested_provider_node_event_share"] == 0.6
+
+
+def test_provider_execution_evidence_distinguishes_missing_provider_from_no_trace():
+    evidence = evaluation._provider_execution_evidence(
+        "CUDAExecutionProvider",
+        ["CPUExecutionProvider"],
+        ["CPUExecutionProvider"],
+        {"node_event_count": 2, "provider_node_counts": {"CPUExecutionProvider": 2}},
+    )
+
+    assert evidence["requested_provider_available"] is False
+    assert evidence["requested_provider_registered"] is False
+    assert evidence["assessment"] == "requested_provider_not_observed"
+    assert evidence["other_observed_providers"] == ["CPUExecutionProvider"]
+
+
+def test_runtime_profile_summary_counts_node_events_by_provider(tmp_path):
+    import json
+
+    profile = tmp_path / "ort-profile.json"
+    profile.write_text(
+        json.dumps(
+            [
+                {
+                    "cat": "Node",
+                    "ph": "X",
+                    "dur": 120.0,
+                    "args": {"provider": "CUDAExecutionProvider", "op_name": "Conv"},
+                },
+                {
+                    "cat": "Node",
+                    "ph": "X",
+                    "dur": 80.0,
+                    "args": {"provider": "CPUExecutionProvider", "op_name": "Shape"},
+                },
+                {"cat": "Session", "ph": "X", "args": {}},
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    summary = evaluation._summarize_runtime_profile(profile)
+
+    assert summary["node_event_count"] == 2
+    assert summary["provider_node_counts"] == {
+        "CPUExecutionProvider": 1,
+        "CUDAExecutionProvider": 1,
+    }
+    assert summary["operator_node_counts"] == {"Conv": 1, "Shape": 1}
+    assert summary["provider_compute_time_ms"] == {
+        "CPUExecutionProvider": 0.08,
+        "CUDAExecutionProvider": 0.12,
+    }
