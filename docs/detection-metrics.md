@@ -69,8 +69,9 @@ compatible bbox-only records without area, QCA falls back to bbox area.
 Detection filtering always uses decoded bbox area.
 
 This is **QCA COCO-style IoU-averaged AP**, not a claim of full COCOeval parity.
-The metric core does not implement COCOeval's `maxDets=1/10` summaries or all
-image/category accumulation details.
+An area metric is reported as null when the selected range contains no valid
+ground-truth instances. The metric core does not implement COCOeval's
+`maxDets=1/10` summaries or all image/category accumulation details.
 
 ## Reference validation
 
