@@ -349,7 +349,6 @@ def evaluate_detection_map_coco_style(
             "full_cocoeval_parity": False,
             "excluded_semantics": [
                 "COCO area-range metrics",
-                "COCO crowd and ignore matching is supported for bbox annotations.",
                 "COCOeval image/category accumulation and maxDets=1/10 summaries",
             ],
         },
