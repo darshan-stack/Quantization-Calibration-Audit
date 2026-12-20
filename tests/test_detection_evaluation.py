@@ -152,3 +152,43 @@ def test_invalid_max_dets_limit_is_rejected(limit):
             [],
             max_detections_per_image_category=limit,
         )
+
+
+
+def test_crowd_and_ignored_ground_truth_absorb_detections_without_fp():
+    truth = [
+        {"image_id": "a", "class_id": 0, "box": [0, 0, 10, 10]},
+        {
+            "image_id": "a", "class_id": 0, "box": [20, 20, 30, 30],
+            "iscrowd": True,
+        },
+        {
+            "image_id": "a", "class_id": 0, "box": [40, 40, 50, 50],
+            "ignore": True,
+        },
+    ]
+    predictions = [
+        {"image_id": "a", "class_id": 0, "box": [0, 0, 10, 10], "score": 0.99},
+        {"image_id": "a", "class_id": 0, "box": [22, 22, 27, 27], "score": 0.90},
+        {"image_id": "a", "class_id": 0, "box": [23, 23, 28, 28], "score": 0.85},
+        {"image_id": "a", "class_id": 0, "box": [40, 40, 50, 50], "score": 0.80},
+        {"image_id": "a", "class_id": 0, "box": [0, 0, 10, 10], "score": 0.70},
+    ]
+
+    result = evaluate_detection_map(truth, predictions)
+    metrics = result["per_class"]["0"]
+    assert metrics["ground_truth_count"] == 1
+    assert metrics["true_positives"] == 1
+    assert metrics["false_positives"] == 1
+    assert metrics["ignored_detections"] == 3
+    assert metrics["prediction_count"] == 5
+    assert result["mean_average_precision"] == pytest.approx(1.0)
+
+
+def test_ignored_ground_truth_is_not_a_positive_class():
+    truth = [{
+        "image_id": "a", "class_id": 0, "box": [0, 0, 10, 10],
+        "iscrowd": True,
+    }]
+    with pytest.raises(ValueError, match="non-ignored ground-truth"):
+        evaluate_detection_map(truth, [])
