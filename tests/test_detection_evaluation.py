@@ -115,3 +115,40 @@ def test_coco_style_map_averages_ten_iou_thresholds():
     assert result["map_50_95"] == pytest.approx(0.1)
     assert result["mean_average_precision"] == result["map_50_95"]
     assert result["compatibility"]["full_cocoeval_parity"] is False
+
+
+
+def test_coco_max_dets_cap_is_per_image_and_category():
+    truth = [
+        {"image_id": "a", "class_id": 0, "box": [0, 0, 10, 10]},
+        {"image_id": "b", "class_id": 0, "box": [0, 0, 10, 10]},
+        {"image_id": "a", "class_id": 1, "box": [0, 0, 10, 10]},
+    ]
+    predictions = []
+    for index in range(3):
+        predictions.append({
+            "image_id": "a", "class_id": 0,
+            "box": [0, 0, 10, 10], "score": 0.9 - index * 0.1,
+        })
+    predictions.extend([
+        {"image_id": "b", "class_id": 0, "box": [0, 0, 10, 10], "score": 0.8},
+        {"image_id": "a", "class_id": 1, "box": [0, 0, 10, 10], "score": 0.7},
+    ])
+
+    result = evaluate_detection_map(
+        truth, predictions, max_detections_per_image_category=1
+    )
+    assert result["per_class"]["0"]["prediction_count"] == 2
+    assert result["per_class"]["0"]["true_positives"] == 2
+    assert result["per_class"]["1"]["prediction_count"] == 1
+    assert result["max_detections_per_image_category"] == 1
+
+
+@pytest.mark.parametrize("limit", [0, -1, True, 1.5])
+def test_invalid_max_dets_limit_is_rejected(limit):
+    with pytest.raises(ValueError, match="max_detections_per_image_category"):
+        evaluate_detection_map(
+            [{"image_id": "a", "class_id": 0, "box": [0, 0, 1, 1]}],
+            [],
+            max_detections_per_image_category=limit,
+        )
