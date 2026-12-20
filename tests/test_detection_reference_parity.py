@@ -212,3 +212,105 @@ def test_qca_max_dets_100_matches_pycocotools_per_image_category_cap() -> None:
         expected_ap, abs=1e-10
     )
     assert qca["per_iou_threshold"]["0.50"]["per_class"]["3"]["prediction_count"] == 100
+
+
+
+def test_qca_crowd_and_ignore_ap_matches_pycocotools() -> None:
+    coco_module = pytest.importorskip("pycocotools.coco")
+    eval_module = pytest.importorskip("pycocotools.cocoeval")
+    coco_gt = coco_module.COCO()
+    images = [{"id": 1, "file_name": "one.jpg", "width": 64, "height": 64}]
+    categories = [{"id": 3, "name": "robot"}]
+    annotations = [
+        {
+            "id": 1, "image_id": 1, "category_id": 3,
+            "bbox": [0, 0, 10, 10], "iscrowd": 0, "ignore": 0,
+        },
+        {
+            "id": 2, "image_id": 1, "category_id": 3,
+            "bbox": [20, 20, 10, 10], "iscrowd": 1, "ignore": 0,
+        },
+        {
+            "id": 3, "image_id": 1, "category_id": 3,
+            "bbox": [40, 40, 10, 10], "iscrowd": 0, "ignore": 1,
+        },
+    ]
+    predictions = [
+        {
+            "image_id": 1, "category_id": 3,
+            "bbox": [55, 55, 5, 5], "score": 0.99,
+        },
+        {
+            "image_id": 1, "category_id": 3,
+            "bbox": [22, 22, 5, 5], "score": 0.90,
+        },
+        {
+            "image_id": 1, "category_id": 3,
+            "bbox": [23, 23, 5, 5], "score": 0.85,
+        },
+        {
+            "image_id": 1, "category_id": 3,
+            "bbox": [40, 40, 10, 10], "score": 0.80,
+        },
+        {
+            "image_id": 1, "category_id": 3,
+            "bbox": [0, 0, 10, 10], "score": 0.70,
+        },
+    ]
+
+    coco_gt.dataset = {
+        "info": {},
+        "images": images,
+        "categories": categories,
+        "annotations": [
+            {
+                **annotation,
+                "area": annotation["bbox"][2] * annotation["bbox"][3],
+            }
+            for annotation in annotations
+        ],
+    }
+    coco_gt.createIndex()
+    coco_dt = coco_gt.loadRes(predictions)
+    reference = eval_module.COCOeval(coco_gt, coco_dt, iouType="bbox")
+    reference.params.imgIds = [1]
+    reference.params.catIds = [3]
+    reference.params.iouThrs = np.asarray(COCO_STYLE_IOU_THRESHOLDS, dtype=np.float64)
+    reference.evaluate()
+    reference.accumulate()
+    precision = reference.eval["precision"]
+    values = precision[:, :, 0, 0, -1]
+    valid = values[values > -1]
+    expected_ap = float(np.mean(valid))
+
+    qca_truth = [
+        {
+            "image_id": "1", "class_id": 3,
+            "box": [
+                item["bbox"][0], item["bbox"][1],
+                item["bbox"][0] + item["bbox"][2],
+                item["bbox"][1] + item["bbox"][3],
+            ],
+            "iscrowd": bool(item["iscrowd"]),
+            "ignore": bool(item["ignore"]),
+        }
+        for item in annotations
+    ]
+    qca_predictions = [
+        {
+            "image_id": "1", "class_id": 3,
+            "box": [
+                item["bbox"][0], item["bbox"][1],
+                item["bbox"][0] + item["bbox"][2],
+                item["bbox"][1] + item["bbox"][3],
+            ],
+            "score": item["score"],
+        }
+        for item in predictions
+    ]
+    qca = evaluate_detection_map_coco_style(qca_truth, qca_predictions)
+    assert qca["map_50_95"] == pytest.approx(expected_ap, abs=1e-10)
+    class_metrics = qca["per_iou_threshold"]["0.50"]["per_class"]["3"]
+    assert class_metrics["ground_truth_count"] == 1
+    assert class_metrics["ignored_detections"] == 3
+    assert class_metrics["false_positives"] == 1
