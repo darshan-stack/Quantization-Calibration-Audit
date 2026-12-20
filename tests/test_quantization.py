@@ -71,7 +71,6 @@ def test_quantization_folds_batch_normalization_before_qdq(tmp_path):
     assert not any(node.op_type == "BatchNormalization" for node in quantized.graph.node)
 
 
-
 def test_prepared_graph_equivalence_uses_and_rewinds_calibration_samples(tmp_path):
     source = tmp_path / "source.onnx"
     _write_conv_bn_model(source)
@@ -116,7 +115,6 @@ def test_non_rewindable_reader_skips_preprocessing_verification(tmp_path):
     assert "not rewindable" in result["reason"]
 
 
-
 def test_quantization_falls_back_to_source_when_graph_parity_fails(tmp_path, monkeypatch):
     import onnxruntime.quantization as ort_quant
     import qca.quantization as qca_quantization
@@ -133,7 +131,9 @@ def test_quantization_falls_back_to_source_when_graph_parity_fails(tmp_path, mon
         observed["model_input"] = kwargs["model_input"]
         Path(kwargs["model_output"]).write_bytes(b"fake-quantized-model")
 
-    monkeypatch.setattr(qca_quantization, "_verify_prepared_model_equivalence", reject_prepared_graph)
+    monkeypatch.setattr(
+        qca_quantization, "_verify_prepared_model_equivalence", reject_prepared_graph
+    )
     monkeypatch.setattr(ort_quant, "quantize_static", fake_quantize_static)
 
     info = quantize_onnx_model(source, destination, _OneSampleReader(), AuditConfig())
