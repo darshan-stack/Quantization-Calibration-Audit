@@ -114,20 +114,19 @@ def _match_predictions(
     for detection in ranked:
         key = (detection["image_id"], class_id)
         candidates = gt_by_key.get(key, [])
-        # COCOeval considers non-ignored ground truths before ignored/crowd ones.
+        # COCOeval stable-sorts ground truths by the ignore flag only:
+        # regular GT first, then ignored/crowd GT in their original order.
+        # Explicit QCA ignore flags share the ignored group with crowd GT.
         best_index = -1
         best_iou = -1.0
-        # COCOeval orders regular GT, ignored non-crowd GT, then crowd GT.
-        # A non-crowd match is final; crowd matches may absorb repeated detections.
-        for group in ("regular", "ignored", "crowd"):
+        for ignored_group in (False, True):
             for gt_index, truth in enumerate(candidates):
                 is_crowd = truth["iscrowd"]
-                if group == "regular" and (truth["ignore"] or is_crowd):
+                is_ignored = truth["ignore"] or is_crowd
+                if is_ignored != ignored_group:
                     continue
-                if group == "ignored" and (not truth["ignore"] or is_crowd):
-                    continue
-                if group == "crowd" and not is_crowd:
-                    continue
+                # Ordinary and explicitly ignored GT are one-to-one; crowd GT
+                # can absorb repeated detections, matching COCO bbox behavior.
                 if gt_index in matched[key] and not is_crowd:
                     continue
                 overlap = (
@@ -137,7 +136,7 @@ def _match_predictions(
                 if overlap < iou_threshold:
                     continue
                 # COCOeval's comparison accepts equal IoU, so the later
-                # ground truth in stable COCO order wins an exact tie.
+                # ground truth in stable order wins an exact tie.
                 if best_index < 0 or overlap >= best_iou:
                     best_iou, best_index = overlap, gt_index
             if best_index >= 0:
@@ -274,8 +273,10 @@ def evaluate_detection_map(
             )
         flags = _match_predictions(ranked, gt_by_key, class_id, iou_threshold)
         if area_range is not None:
+            # COCOeval marks out-of-range detections ignored even when matching
+            # a valid GT; matching still consumes that GT before accumulation.
             flags = [
-                None if flag is False and (
+                None if (
                     detection["area"] < area_range[0]
                     or detection["area"] > area_range[1]
                 ) else flag
