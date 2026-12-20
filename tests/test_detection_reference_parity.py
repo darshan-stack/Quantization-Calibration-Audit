@@ -788,3 +788,85 @@ def test_qca_category_isolation_and_macro_average_match_cocoeval() -> None:
         float(np.mean(list(expected_recall.values()))), abs=1e-10
     )
 
+
+def test_qca_all_crowd_ground_truth_matches_undefined_cocoeval_summaries() -> None:
+    coco_module = pytest.importorskip("pycocotools.coco")
+    eval_module = pytest.importorskip("pycocotools.cocoeval")
+    coco_gt = coco_module.COCO()
+    images = [{"id": 1, "file_name": "one.jpg", "width": 64, "height": 64}]
+    categories = [{"id": 3, "name": "crowd-only"}]
+    annotations = [
+        {
+            "id": 1, "image_id": 1, "category_id": 3,
+            "bbox": [10, 10, 20, 20], "area": 400, "iscrowd": 1,
+        }
+    ]
+    predictions = [
+        {
+            "image_id": 1, "category_id": 3,
+            "bbox": [12, 12, 10, 10], "score": 0.9,
+        }
+    ]
+    coco_gt.dataset = {
+        "info": {}, "images": images, "categories": categories,
+        "annotations": annotations,
+    }
+    coco_gt.createIndex()
+    reference = eval_module.COCOeval(
+        coco_gt, coco_gt.loadRes(predictions), iouType="bbox"
+    )
+    reference.params.imgIds = [1]
+    reference.params.catIds = [3]
+    reference.params.iouThrs = np.asarray(COCO_STYLE_IOU_THRESHOLDS, dtype=np.float64)
+    reference.evaluate()
+    reference.accumulate()
+    assert np.all(reference.eval["precision"] == -1)
+    assert np.all(reference.eval["recall"] == -1)
+
+    qca = evaluate_detection_map_coco_style(
+        [
+            {
+                "image_id": "1", "class_id": 3,
+                "box": [10, 10, 30, 30], "area": 400, "iscrowd": True,
+            }
+        ],
+        [
+            {
+                "image_id": "1", "class_id": 3,
+                "box": [12, 12, 22, 22], "score": 0.9,
+            }
+        ],
+    )
+    assert qca["evaluated_class_count"] == 0
+    assert qca["map_50"] is None
+    assert qca["map_75"] is None
+    assert qca["map_50_95"] is None
+    assert qca["average_recall_1"] is None
+    assert qca["average_recall_10"] is None
+    assert qca["average_recall_100"] is None
+    assert qca["recall_summaries"]["1"]["per_iou_threshold"] == {}
+    for area_metrics in qca["per_area"].values():
+        assert area_metrics["evaluated_class_count"] == 0
+        assert area_metrics["average_recall_100"] is None
+
+
+def test_qca_all_explicitly_ignored_ground_truth_returns_undefined_metrics() -> None:
+    qca = evaluate_detection_map_coco_style(
+        [
+            {
+                "image_id": "1", "class_id": 3,
+                "box": [10, 10, 30, 30], "ignore": True,
+            }
+        ],
+        [
+            {
+                "image_id": "1", "class_id": 3,
+                "box": [12, 12, 22, 22], "score": 0.9,
+            }
+        ],
+    )
+    assert qca["evaluated_class_count"] == 0
+    assert qca["map_50_95"] is None
+    assert qca["average_recall_100"] is None
+    assert qca["recall_summaries"]["100"]["per_class"] == {}
+

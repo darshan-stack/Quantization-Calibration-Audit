@@ -461,6 +461,23 @@ def evaluate_detection_map_coco_style(
     def evaluate_recall_at_limit(
         limit: int, area_range: tuple[float, float]
     ) -> dict[str, Any]:
+        # COCOeval leaves recall undefined (-1) when no non-ignored positives
+        # exist in the selected range. Return null summaries instead of
+        # invoking the single-threshold API, which correctly rejects that case.
+        has_valid_ground_truth = any(
+            not item["ignore"]
+            and not item["iscrowd"]
+            and area_range[0] <= item["area"] <= area_range[1]
+            for item in _records(ground_truth, predictions=False)
+        )
+        if not has_valid_ground_truth:
+            return {
+                "max_detections": limit,
+                "average_recall": None,
+                "evaluated_class_count": 0,
+                "per_class": {},
+                "per_iou_threshold": {},
+            }
         per_threshold = {
             f"{threshold:.2f}": evaluate_detection_map(
                 ground_truth,
