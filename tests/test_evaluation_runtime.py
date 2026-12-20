@@ -258,3 +258,111 @@ def test_runtime_profile_summary_counts_node_events_by_provider(tmp_path):
         "CPUExecutionProvider": 0.08,
         "CUDAExecutionProvider": 0.12,
     }
+
+
+def test_runtime_profile_reports_provider_operator_hotspots_and_slowest_events(tmp_path):
+    import json
+
+    profile = tmp_path / "ort-hotspots.json"
+    profile.write_text(
+        json.dumps(
+            [
+                {
+                    "cat": "Node",
+                    "ph": "X",
+                    "dur": 250.0,
+                    "name": "Conv_0_kernel_time",
+                    "args": {
+                        "provider": "CUDAExecutionProvider",
+                        "op_name": "Conv",
+                        "node_name": "backbone/conv0",
+                    },
+                },
+                {
+                    "cat": "Node",
+                    "ph": "X",
+                    "dur": 900.0,
+                    "name": "Shape_0_kernel_time",
+                    "args": {
+                        "provider": "CPUExecutionProvider",
+                        "op_name": "Shape",
+                        "node_name": "head/shape",
+                    },
+                },
+                {
+                    "cat": "Node",
+                    "ph": "X",
+                    "dur": 150.0,
+                    "args": {
+                        "provider": "CPUExecutionProvider",
+                        "op_name": "Conv",
+                        "node_name": "fallback/conv",
+                    },
+                },
+                {
+                    "cat": "Node",
+                    "ph": "X",
+                    "args": {"provider": "CPUExecutionProvider", "op_name": "Reshape"},
+                },
+                {"cat": "Session", "ph": "X", "dur": 5000.0, "args": {}},
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    summary = evaluation._summarize_runtime_profile(profile)
+
+    assert summary["node_event_count"] == 4
+    assert summary["duration_observed_node_event_count"] == 3
+    assert summary["duration_missing_node_event_count"] == 1
+    assert summary["operator_compute_time_ms"] == {"Conv": 0.4, "Shape": 0.9}
+    assert summary["provider_operator_profiles"] == {
+        "CPUExecutionProvider": {
+            "Conv": {"node_event_count": 1, "compute_time_ms": 0.15},
+            "Reshape": {"node_event_count": 1, "compute_time_ms": 0.0},
+            "Shape": {"node_event_count": 1, "compute_time_ms": 0.9},
+        },
+        "CUDAExecutionProvider": {
+            "Conv": {"node_event_count": 1, "compute_time_ms": 0.25},
+        },
+    }
+    assert [item["node_name"] for item in summary["slowest_node_events"]] == [
+        "head/shape", "backbone/conv0", "fallback/conv"
+    ]
+    assert summary["slowest_node_events"][0]["provider"] == "CPUExecutionProvider"
+    assert summary["slowest_node_events"][0]["duration_ms"] == 0.9
+    assert summary["slowest_node_events_limit"] == 20
+
+
+def test_runtime_profile_ignores_non_finite_and_negative_durations(tmp_path):
+    import json
+
+    profile = tmp_path / "ort-invalid-durations.json"
+    profile.write_text(
+        json.dumps(
+            [
+                {
+                    "cat": "Node", "ph": "X", "dur": -1.0,
+                    "args": {"provider": "CPUExecutionProvider", "op_name": "Neg"},
+                },
+                {
+                    "cat": "Node", "ph": "X", "dur": float("nan"),
+                    "args": {"provider": "CPUExecutionProvider", "op_name": "NaN"},
+                },
+                {
+                    "cat": "Node", "ph": "X", "dur": float("inf"),
+                    "args": {"provider": "CPUExecutionProvider", "op_name": "Inf"},
+                },
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    summary = evaluation._summarize_runtime_profile(profile)
+
+    assert summary["node_event_count"] == 3
+    assert summary["duration_observed_node_event_count"] == 0
+    assert summary["duration_missing_node_event_count"] == 3
+    assert summary["provider_compute_time_ms"] == {}
+    assert summary["operator_compute_time_ms"] == {}
+    assert summary["slowest_node_events"] == []

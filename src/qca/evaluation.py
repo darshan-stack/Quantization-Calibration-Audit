@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import platform
 import time
@@ -31,7 +32,7 @@ def _sha256(path: Path) -> str:
 
 
 def _summarize_runtime_profile(profile_path: str | Path) -> dict[str, Any]:
-    """Summarize ONNX Runtime trace node events without claiming device utilization."""
+    """Summarize ORT node events, including operator timing and provider hotspots."""
     path = Path(profile_path).resolve(strict=True)
     try:
         events = json.loads(path.read_text(encoding="utf-8"))
@@ -43,8 +44,14 @@ def _summarize_runtime_profile(profile_path: str | Path) -> dict[str, Any]:
     provider_nodes: dict[str, int] = {}
     operator_nodes: dict[str, int] = {}
     provider_duration_us: dict[str, float] = {}
+    operator_duration_us: dict[str, float] = {}
+    provider_operator_nodes: dict[tuple[str, str], int] = {}
+    provider_operator_duration_us: dict[tuple[str, str], float] = {}
+    slowest_events: list[dict[str, Any]] = []
     node_event_count = 0
-    for event in events:
+    duration_event_count = 0
+
+    for event_index, event in enumerate(events):
         if not isinstance(event, dict) or event.get("cat") != "Node":
             continue
         if event.get("ph") != "X":
@@ -53,30 +60,81 @@ def _summarize_runtime_profile(profile_path: str | Path) -> dict[str, Any]:
         if not isinstance(args, dict):
             continue
         provider = args.get("provider")
-        op_name = args.get("op_name")
         if not isinstance(provider, str) or not provider:
             continue
+
+        raw_op_name = args.get("op_name")
+        operator_name = (
+            raw_op_name if isinstance(raw_op_name, str) and raw_op_name else None
+        )
         node_event_count += 1
         provider_nodes[provider] = provider_nodes.get(provider, 0) + 1
-        if isinstance(op_name, str) and op_name:
-            operator_nodes[op_name] = operator_nodes.get(op_name, 0) + 1
+        if operator_name is not None:
+            operator_nodes[operator_name] = operator_nodes.get(operator_name, 0) + 1
+            key = (provider, operator_name)
+            provider_operator_nodes[key] = provider_operator_nodes.get(key, 0) + 1
+
         duration = event.get("dur")
-        if isinstance(duration, (int, float)) and duration >= 0:
-            provider_duration_us[provider] = (
-                provider_duration_us.get(provider, 0.0) + float(duration)
+        if (
+            not isinstance(duration, (int, float))
+            or isinstance(duration, bool)
+            or not math.isfinite(float(duration))
+            or duration < 0
+        ):
+            continue
+
+        duration_us = float(duration)
+        duration_event_count += 1
+        provider_duration_us[provider] = provider_duration_us.get(provider, 0.0) + duration_us
+        if operator_name is not None:
+            operator_duration_us[operator_name] = (
+                operator_duration_us.get(operator_name, 0.0) + duration_us
             )
+            key = (provider, operator_name)
+            provider_operator_duration_us[key] = (
+                provider_operator_duration_us.get(key, 0.0) + duration_us
+            )
+
+        slowest_events.append(
+            {
+                "event_index": event_index,
+                "provider": provider,
+                "op_name": operator_name,
+                "node_name": args.get("node_name") or event.get("name"),
+                "duration_ms": duration_us / 1000.0,
+            }
+        )
+        slowest_events.sort(key=lambda item: (-item["duration_ms"], item["event_index"]))
+        del slowest_events[20:]
+
+    provider_operator_profiles: dict[str, dict[str, Any]] = {}
+    for provider, op_name in sorted(provider_operator_nodes):
+        provider_operator_profiles.setdefault(provider, {})[op_name] = {
+            "node_event_count": provider_operator_nodes[(provider, op_name)],
+            "compute_time_ms": provider_operator_duration_us.get((provider, op_name), 0.0)
+            / 1000.0,
+        }
 
     return {
         "profile_path": str(path),
         "node_event_count": node_event_count,
+        "duration_observed_node_event_count": duration_event_count,
+        "duration_missing_node_event_count": node_event_count - duration_event_count,
         "provider_node_counts": dict(sorted(provider_nodes.items())),
         "operator_node_counts": dict(sorted(operator_nodes.items())),
         "provider_compute_time_ms": {
-            name: duration / 1000.0
-            for name, duration in sorted(provider_duration_us.items())
+            name: duration / 1000.0 for name, duration in sorted(provider_duration_us.items())
         },
+        "operator_compute_time_ms": {
+            name: duration / 1000.0 for name, duration in sorted(operator_duration_us.items())
+        },
+        "provider_operator_profiles": provider_operator_profiles,
+        "slowest_node_events": slowest_events,
+        "slowest_node_events_limit": 20,
         "interpretation": (
-            "Counts and durations are ONNX Runtime trace node events. They do not "
+            "Counts and durations are ONNX Runtime trace node events. Operator and provider "
+            "durations are accumulated trace-event durations, not isolated kernel timings; "
+            "overlapping events may make totals differ from wall-clock latency. They do not "
             "measure GPU utilization, power, memory bandwidth, or end-to-end latency."
         ),
     }
