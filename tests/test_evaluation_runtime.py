@@ -95,6 +95,52 @@ def test_latency_percentiles_use_every_timed_invocation(tmp_path, monkeypatch):
     assert result["top1_accuracy"] == 1.0
 
 
+def test_accelerator_monitor_is_not_applicable_for_cpu_provider():
+    profile = evaluation._AcceleratorMonitor("CPUExecutionProvider").finish()
+    assert profile["status"] == "not_applicable"
+    assert profile["peak_memory_used_mb"] is None
+    assert profile["peak_power_w"] is None
+
+
+def test_accelerator_monitor_uses_nvml_when_available(monkeypatch):
+    memory_values = [100, 250, 180]
+    power_values = [20_000, 35_000, 30_000]
+
+    class _Memory:
+        def __init__(self, used: int) -> None:
+            self.used = used * 1024 * 1024
+            self.total = 8192 * 1024 * 1024
+
+    def memory_info(_handle):
+        return _Memory(memory_values.pop(0))
+
+    def power_usage(_handle):
+        return power_values.pop(0)
+
+    fake_nvml = SimpleNamespace(
+        nvmlInit=lambda: None,
+        nvmlShutdown=lambda: None,
+        nvmlDeviceGetCount=lambda: 1,
+        nvmlDeviceGetHandleByIndex=lambda _index: object(),
+        nvmlDeviceGetName=lambda _handle: b"Test GPU",
+        nvmlDeviceGetMemoryInfo=memory_info,
+        nvmlDeviceGetPowerUsage=power_usage,
+    )
+    monkeypatch.setitem(sys.modules, "pynvml", fake_nvml)
+
+    monitor = evaluation._AcceleratorMonitor("CUDAExecutionProvider")
+    monitor.sample()
+    monitor.sample()
+    profile = monitor.finish()
+
+    assert profile["status"] == "measured"
+    assert profile["device_name"] == "Test GPU"
+    assert profile["peak_memory_used_mb"] == 250.0
+    assert profile["memory_total_mb"] == 8192.0
+    assert profile["peak_power_w"] == 35.0
+    assert profile["power_measurement"] == "NVML nvmlDeviceGetPowerUsage"
+
+
 def test_thread_counts_must_be_non_negative(tmp_path):
     import pytest
 

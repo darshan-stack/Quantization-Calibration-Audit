@@ -9,6 +9,9 @@
 - [x] Dataset manifest validation, safe paths, duplicate detection and split leakage checks
 - [x] Deterministic calibration selection, preprocessing fingerprint and ORT reader
 - [x] ONNX Runtime static PTQ adapter: QDQ/QOperator and calibration/type options
+- [x] Quantization graph preprocessing: ORT graph optimization fuses
+      BatchNormalization into Conv before static PTQ; recorded per report in
+      `model.quantization.graph_preprocessing`
 - [x] Paired FP32/INT8 classification evaluation on identical sample IDs
 - [x] Per-class accuracy, p50/p95/p99 latency, throughput and model footprint
 - [x] Accuracy and optional latency gates, JSON/HTML artifacts and config snapshot
@@ -25,21 +28,26 @@
       JSON export (`qca baseline register|list|compare|delete`)
 - [x] Direct dependency lock file (`requirements.lock`)
 - [x] CycloneDX 1.5 SBOM generator (`scripts/generate_sbom.py`)
+- [x] Accelerator profiling via optional NVML (`qca[accelerator]`): peak GPU
+      memory and power when a CUDA-class provider is requested; CPU runs report
+      `not_applicable`, never fabricated values
+- [x] Slice minimum-support flagging (`min_slice_samples`): short slices are
+      reported in diagnostics and warnings but do not change gate pass/fail
+- [x] Detection matching policies: `greedy` and `optimal` (Hungarian one-to-one)
+- [x] Segmentation metrics: polygon rasterization, mask IoU and mask mAP
+      (`qca.segmentation_evaluation`)
+- [x] CI vulnerability scan (`pip-audit`) alongside SBOM generation and upload
+- [x] Tracked reproducible example fixture with CC0-1.0 licensing
+      (`fixtures/example`, `scripts/generate_example_fixture.py`)
 
 ## Next engineering milestones
 
-1. **Accelerator profiling**
-   - Peak accelerator memory where the runtime exposes it.
-   - Optional power measurement only where a real supported sensor interface exists.
-2. **Slice minimum-support gates**
-   - Configurable minimum sample count below which a slice is flagged, not gated.
-3. **Broader task adapters**
-   - YOLOv8 raw-output object detection runner is implemented (single-IoU AP).
-   - Richer detection matching policy and segmentation metrics.
-   - Keep each runtime and quantization stack isolated behind its own adapter.
-4. **Release automation**
-   - Vulnerability scan wired into CI alongside the SBOM step.
-   - Reproducible example dataset/model fixture with appropriate licensing.
+1. **Broader runtime adapters**
+   - Additional quantizers and accelerator runtimes stay isolated behind their
+     own adapters; segmentation model decoding remains model-specific.
+2. **Richer detection policies**
+   - Multi-IoU COCO mAP and letterbox preprocessing where an export contract
+     requires them.
 
 ## Explicit non-goals
 

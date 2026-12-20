@@ -36,6 +36,7 @@ def test_real_onnx_ptq_pipeline_writes_reproducible_artifacts(tmp_path):
         "dataset_root": "dataset",
         "output_dir": "runs",
         "max_accuracy_drop_pp": 100.0,
+        "min_slice_samples": 3,
         "warmup_runs": 1,
         "benchmark_runs": 2,
         "calibration_samples": 2,
@@ -90,6 +91,11 @@ def test_real_onnx_ptq_pipeline_writes_reproducible_artifacts(tmp_path):
     for s in report["slices"]:
         assert s["count"] == 2
         assert s["metrics"]["fp32_top1_accuracy"]["samples"] == 2
+    slice_support = report["diagnostics"]["slice_support"]
+    assert slice_support["min_slice_samples"] == 3
+    assert slice_support["gated"] is False
+    assert set(slice_support["flagged_slices"]) == {"class=0", "class=1"}
+    assert any("flagged, not gated" in warning for warning in report["warnings"])
     assert report["model"]["source_sha256"] == source_hash
     assert source.read_bytes()
     assert (output_dir / "model.int8.onnx").is_file()
@@ -99,6 +105,7 @@ def test_real_onnx_ptq_pipeline_writes_reproducible_artifacts(tmp_path):
     assert (output_dir / "config.snapshot.yaml").is_file()
     assert report["model"]["quantized_sha256"]
     assert report["model"]["quantization"]["source_opset"] == 13
+    assert report["model"]["quantization"]["graph_preprocessing"]["status"] == "applied"
     assert report["diagnostics"]["quantization_intelligence"]["schema_version"] == "1.0"
     assert report["diagnostics"]["quantization_intelligence"]["source_weight_tensor_count"] >= 1
     assert report["diagnostics"]["activation_debug"]["status"] == "disabled"
@@ -106,6 +113,8 @@ def test_real_onnx_ptq_pipeline_writes_reproducible_artifacts(tmp_path):
     assert runtime_profile["enabled"] is True
     assert runtime_profile["fp32"]["node_event_count"] > 0
     assert runtime_profile["int8"]["node_event_count"] > 0
+    assert runtime_profile["fp32"]["accelerator"]["status"] == "not_applicable"
+    assert runtime_profile["int8"]["accelerator"]["status"] == "not_applicable"
     assert runtime_profile["fp32"]["provider_node_counts"]["CPUExecutionProvider"] > 0
     provenance = report["diagnostics"]["provenance"]
     fingerprints = provenance["fingerprints"]

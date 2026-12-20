@@ -82,6 +82,134 @@ def _summarize_runtime_profile(profile_path: str | Path) -> dict[str, Any]:
     }
 
 
+_ACCELERATOR_PROVIDER_HINTS = ("CUDA", "TENSORRT", "ROCM", "MIGRAPHX", "DML", "OPENVINO")
+
+
+class _AcceleratorMonitor:
+    """Sample accelerator memory/power only through a real vendor interface (NVML).
+
+    CPU-only runs are explicitly marked not applicable rather than reporting
+    inferred or fabricated accelerator numbers.
+    """
+
+    def __init__(self, provider: str) -> None:
+        self.provider = provider
+        self.device_index = 0
+        self.status = "not_applicable"
+        self.reason: str | None = "No accelerator execution provider requested."
+        self._nvml: Any = None
+        self._handle: Any = None
+        self._peak_memory_mb: float | None = None
+        self._peak_power_w: float | None = None
+        self._memory_total_mb: float | None = None
+        self._device_name: str | None = None
+        if not any(hint in provider.upper() for hint in _ACCELERATOR_PROVIDER_HINTS):
+            return
+        try:
+            self.device_index = int(os.environ.get("QCA_ACCELERATOR_DEVICE_INDEX", "0"))
+        except ValueError:
+            self.status = "unavailable"
+            self.reason = "QCA_ACCELERATOR_DEVICE_INDEX must be an integer."
+            return
+        try:
+            import pynvml  # type: ignore[import-not-found]
+        except ImportError:
+            self.status = "unavailable"
+            self.reason = (
+                "pynvml is not installed; install qca[accelerator] to measure NVIDIA devices."
+            )
+            return
+        try:
+            self._nvml = pynvml
+            pynvml.nvmlInit()
+            count = int(pynvml.nvmlDeviceGetCount())
+            if count <= 0:
+                self.status = "unavailable"
+                self.reason = "NVML reported no devices."
+                self._shutdown()
+                return
+            if not 0 <= self.device_index < count:
+                self.status = "unavailable"
+                self.reason = (
+                    f"QCA_ACCELERATOR_DEVICE_INDEX={self.device_index} is outside "
+                    f"device count {count}."
+                )
+                self._shutdown()
+                return
+            self._handle = pynvml.nvmlDeviceGetHandleByIndex(self.device_index)
+            name = pynvml.nvmlDeviceGetName(self._handle)
+            self._device_name = (
+                name.decode("utf-8", "replace") if isinstance(name, bytes) else str(name)
+            )
+            self.status = "measured"
+            self.reason = None
+            self.sample()
+        except Exception as exc:
+            self.status = "unavailable"
+            self.reason = f"NVML initialization failed: {exc}"
+            self._shutdown()
+
+    def sample(self) -> None:
+        if self._nvml is None or self._handle is None:
+            return
+        try:
+            memory = self._nvml.nvmlDeviceGetMemoryInfo(self._handle)
+            used_mb = float(memory.used) / (1024.0 * 1024.0)
+            self._peak_memory_mb = (
+                used_mb if self._peak_memory_mb is None else max(self._peak_memory_mb, used_mb)
+            )
+            self._memory_total_mb = float(memory.total) / (1024.0 * 1024.0)
+        except Exception:
+            pass
+        try:
+            power_w = float(self._nvml.nvmlDeviceGetPowerUsage(self._handle)) / 1000.0
+            self._peak_power_w = (
+                power_w if self._peak_power_w is None else max(self._peak_power_w, power_w)
+            )
+        except Exception:
+            pass
+
+    def _shutdown(self) -> None:
+        if self._nvml is not None:
+            try:
+                self._nvml.nvmlShutdown()
+            except Exception:
+                pass
+            self._nvml = None
+            self._handle = None
+
+    def finish(self) -> dict[str, Any]:
+        if self.status == "measured":
+            self.sample()
+            self._shutdown()
+        measured = self.status == "measured"
+        return {
+            "status": self.status,
+            "provider": self.provider,
+            "device_index": self.device_index if measured else None,
+            "device_name": self._device_name,
+            "peak_memory_used_mb": (
+                round(self._peak_memory_mb, 2) if self._peak_memory_mb is not None else None
+            ),
+            "memory_total_mb": (
+                round(self._memory_total_mb, 2) if self._memory_total_mb is not None else None
+            ),
+            "peak_power_w": (
+                round(self._peak_power_w, 3) if self._peak_power_w is not None else None
+            ),
+            "power_measurement": (
+                "NVML nvmlDeviceGetPowerUsage" if self._peak_power_w is not None else None
+            ),
+            "interpretation": (
+                "Device-wide NVML peak observations sampled during evaluation; memory is "
+                "shared across processes on the device and this is not a per-process or "
+                "cross-hardware guarantee."
+                if measured
+                else self.reason
+            ),
+        }
+
+
 def _collect_runtime_profile() -> dict[str, Any]:
     """Collect runtime profiling data including memory and hardware fingerprints."""
     profile: dict[str, Any] = {
@@ -199,6 +327,7 @@ def evaluate_classifier(
     slice_buckets: dict[str, dict[str, int]] = {}
     sample_ids: list[str] = []
     correctness: list[bool] = []
+    accelerator_monitor = _AcceleratorMonitor(provider)
     for record in records:
         image_path = (root / record.path).resolve(strict=True)
         try:
@@ -266,7 +395,9 @@ def evaluate_classifier(
             slice_bucket["correct"] += int(is_correct)
             slice_bucket["total"] += 1
         sample_ids.append(record.sample_id)
+        accelerator_monitor.sample()
 
+    accelerator_profile = accelerator_monitor.finish()
     class_accuracy = {
         label: values["correct"] / values["total"] for label, values in sorted(per_class.items())
     }
@@ -284,6 +415,7 @@ def evaluate_classifier(
     summary = latency_summary(invocation_latencies_ms)
     runtime_profile: dict[str, Any] = _collect_runtime_profile()
     runtime_profile["providers"]["active"] = providers_used
+    runtime_profile["accelerator"] = accelerator_profile
     if profile_output_prefix is not None:
         trace = _summarize_runtime_profile(session.end_profiling())
         runtime_profile = {**trace, **runtime_profile, "ort_trace": trace}

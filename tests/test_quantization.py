@@ -1,12 +1,65 @@
 from __future__ import annotations
 
+import numpy as np
 import pytest
 
-from qca.quantization import validate_quantization_opset
+from qca.config import AuditConfig
+from qca.quantization import quantize_onnx_model, validate_quantization_opset
 
 onnx = pytest.importorskip("onnx")
 helper = onnx.helper
 TensorProto = onnx.TensorProto
+
+
+class _OneSampleReader:
+    def __init__(self) -> None:
+        self._done = False
+
+    def get_next(self):
+        if self._done:
+            return None
+        self._done = True
+        return {"images": np.ones((1, 1, 4, 4), dtype=np.float32)}
+
+    def summary(self):
+        return {"sample_count": 1, "sample_ids": ["ones"]}
+
+
+def _write_conv_bn_model(path) -> None:
+    x = helper.make_tensor_value_info("images", TensorProto.FLOAT, [1, 1, 4, 4])
+    y = helper.make_tensor_value_info("scores", TensorProto.FLOAT, [1, 1, 4, 4])
+    nodes = [
+        helper.make_node("Conv", ["images", "weights", "bias"], ["conv"], kernel_shape=[1, 1]),
+        helper.make_node(
+            "BatchNormalization",
+            ["conv", "scale", "offset", "mean", "variance"],
+            ["scores"],
+        ),
+    ]
+    initializers = [
+        onnx.numpy_helper.from_array(np.ones((1, 1, 1, 1), dtype=np.float32), "weights"),
+        onnx.numpy_helper.from_array(np.zeros((1,), dtype=np.float32), "bias"),
+        onnx.numpy_helper.from_array(np.ones((1,), dtype=np.float32), "scale"),
+        onnx.numpy_helper.from_array(np.zeros((1,), dtype=np.float32), "offset"),
+        onnx.numpy_helper.from_array(np.zeros((1,), dtype=np.float32), "mean"),
+        onnx.numpy_helper.from_array(np.ones((1,), dtype=np.float32), "variance"),
+    ]
+    graph = helper.make_graph(nodes, "conv-bn-fixture", [x], [y], initializer=initializers)
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 13)])
+    model.ir_version = 9
+    onnx.save(model, path)
+
+
+def test_quantization_folds_batch_normalization_before_qdq(tmp_path):
+    source = tmp_path / "conv_bn.onnx"
+    destination = tmp_path / "conv_bn.int8.onnx"
+    _write_conv_bn_model(source)
+
+    info = quantize_onnx_model(source, destination, _OneSampleReader(), AuditConfig())
+
+    assert info["graph_preprocessing"]["status"] == "applied"
+    quantized = onnx.load(str(destination))
+    assert not any(node.op_type == "BatchNormalization" for node in quantized.graph.node)
 
 
 def _write_model(path, opset):

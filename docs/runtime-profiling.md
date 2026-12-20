@@ -31,8 +31,11 @@ The raw traces are retained for deeper investigation.
   scheduling effects.
 - Profiling itself adds overhead. Do not compare profiled latency against
   unprofiled runs as if they were controlled benchmark measurements.
-- These traces do not measure GPU utilization, device memory, power, thermal
-  behavior, memory bandwidth, or application end-to-end latency.
+- These traces do not measure GPU utilization, thermal behavior, memory
+  bandwidth, or application end-to-end latency. Accelerator memory and power are
+  reported separately under `runtime_profile.<phase>.accelerator` when a
+  CUDA-class provider is requested and `pynvml` (`qca[accelerator]`) is
+  installed. CPU runs report `not_applicable`; missing NVML reports `unavailable`.
 - An observed provider assignment is not a guarantee of a particular hardware
   kernel implementation or an INT8-optimized kernel.
 

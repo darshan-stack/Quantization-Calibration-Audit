@@ -182,6 +182,8 @@ def main() -> None:
     detection_parser.add_argument("--score-threshold", type=float, default=0.25)
     detection_parser.add_argument("--nms-iou-threshold", type=float, default=0.45)
     detection_parser.add_argument("--metric-iou-threshold", type=float, default=0.5)
+    detection_parser.add_argument("--match-policy", choices=["greedy", "optimal"],
+                                  default="greedy")
     detection_parser.add_argument("--max-detections", type=int, default=300)
     detection_parser.add_argument("--warmup-runs", type=int, default=5)
     detection_parser.add_argument("--repeats", type=int, default=1)
@@ -306,6 +308,7 @@ def main() -> None:
             mean=args.mean, std=args.std, interpolation=args.interpolation,
             score_threshold=args.score_threshold, nms_iou_threshold=args.nms_iou_threshold,
             metric_iou_threshold=args.metric_iou_threshold,
+            match_policy=args.match_policy,
             max_detections=args.max_detections, warmup_runs=args.warmup_runs,
             repeats=args.repeats, provider=args.provider,
         )

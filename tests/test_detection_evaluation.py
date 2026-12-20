@@ -71,3 +71,29 @@ def test_classes_without_ground_truth_are_not_included() -> None:
     )
     assert result["evaluated_class_count"] == 1
     assert "8" not in result["per_class"]
+
+
+def test_optimal_match_policy_recovers_one_to_one_assignment() -> None:
+    truth = [
+        {"image_id": "a", "class_id": 0, "box": [0, 0, 10, 10]},
+        {"image_id": "a", "class_id": 0, "box": [4, 0, 14, 10]},
+    ]
+    predictions = [
+        {"image_id": "a", "class_id": 0, "box": [1, 0, 11, 10], "score": 0.9},
+        {"image_id": "a", "class_id": 0, "box": [0.5, 0, 10.5, 10], "score": 0.8},
+    ]
+    greedy = evaluate_detection_map(truth, predictions, match_policy="greedy")
+    optimal = evaluate_detection_map(truth, predictions, match_policy="optimal")
+    assert greedy["per_class"]["0"]["true_positives"] == 1
+    assert optimal["per_class"]["0"]["true_positives"] == 2
+    assert optimal["mean_average_precision"] > greedy["mean_average_precision"]
+    assert optimal["match_policy"] == "optimal"
+
+
+def test_invalid_match_policy_is_rejected() -> None:
+    with pytest.raises(ValueError, match="match_policy"):
+        evaluate_detection_map(
+            [{"image_id": "a", "class_id": 0, "box": [0, 0, 1, 1]}],
+            [],
+            match_policy="random",
+        )
