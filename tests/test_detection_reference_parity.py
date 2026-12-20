@@ -572,3 +572,100 @@ def test_qca_equal_iou_ground_truth_tie_matches_cocoeval() -> None:
         ],
     )
     assert qca["map_75"] == pytest.approx(expected_ap, abs=1e-10)
+
+def test_qca_area_range_ignores_out_of_range_detection_even_when_matched() -> None:
+    coco_module = pytest.importorskip("pycocotools.coco")
+    eval_module = pytest.importorskip("pycocotools.cocoeval")
+    coco_gt = coco_module.COCO()
+    images = [{"id": 1, "file_name": "one.jpg", "width": 64, "height": 64}]
+    categories = [{"id": 3, "name": "object"}]
+    annotations = [
+        {"id": 1, "image_id": 1, "category_id": 3, "bbox": [0, 0, 32, 32], "area": 1024}
+    ]
+    # This detection has IoU 0.8 with the small GT, but its own area is 1280,
+    # outside the small range. COCOeval ignores it rather than counting a TP.
+    predictions = [
+        {"image_id": 1, "category_id": 3, "bbox": [0, 0, 40, 32], "score": 0.9}
+    ]
+    coco_gt.dataset = {
+        "info": {}, "images": images, "categories": categories,
+        "annotations": [{**item, "iscrowd": 0} for item in annotations],
+    }
+    coco_gt.createIndex()
+    reference = eval_module.COCOeval(
+        coco_gt, coco_gt.loadRes(predictions), iouType="bbox"
+    )
+    reference.params.imgIds = [1]
+    reference.params.catIds = [3]
+    reference.params.areaRng = [[0, 32 ** 2]]
+    reference.params.areaRngLbl = ["small"]
+    reference.params.iouThrs = np.asarray(COCO_STYLE_IOU_THRESHOLDS, dtype=np.float64)
+    reference.evaluate()
+    reference.accumulate()
+    values = reference.eval["precision"][:, :, 0, 0, -1]
+    valid = values[values > -1]
+    expected_ap = float(np.mean(valid))
+
+    qca = evaluate_detection_map_coco_style(
+        [
+            {
+                "image_id": "1", "class_id": 3,
+                "box": [0, 0, 32, 32], "area": 1024,
+            }
+        ],
+        [
+            {
+                "image_id": "1", "class_id": 3,
+                "box": [0, 0, 40, 32], "score": 0.9,
+            }
+        ],
+    )
+    # The small-range AP must be zero: the only detection is ignored.
+    assert qca["per_area"]["small"]["map_50_95"] == pytest.approx(
+        expected_ap, abs=1e-10
+    )
+    assert qca["per_area"]["small"]["per_iou_threshold"]["0.50"]["per_class"]["3"][
+        "ignored_detections"
+    ] == 1
+
+
+def test_qca_explicit_ignore_and_crowd_share_stable_ignore_order() -> None:
+    from qca.detection_evaluation import evaluate_detection_map
+
+    # The crowd annotation appears first; the explicit-ignore annotation appears
+    # second. A bridge detection ties their IoUs and must select the later GT.
+    # That consumes the one-to-one explicit-ignore GT. The next detection only
+    # overlaps that GT, so it is a false positive rather than another crowd hit.
+    truths = [
+        {
+            "image_id": "1", "class_id": 3, "box": [0, 0, 10, 10],
+            "iscrowd": True,
+        },
+        {
+            "image_id": "1", "class_id": 3, "box": [8, 0, 18, 10],
+            "ignore": True,
+        },
+        {
+            "image_id": "1", "class_id": 3, "box": [100, 100, 110, 110],
+        },
+    ]
+    predictions = [
+        {
+            "image_id": "1", "class_id": 3, "box": [0, 0, 18, 10],
+            "score": 0.9,
+        },
+        {
+            "image_id": "1", "class_id": 3, "box": [8, 0, 18, 10],
+            "score": 0.8,
+        },
+        {
+            "image_id": "1", "class_id": 3, "box": [100, 100, 110, 110],
+            "score": 0.7,
+        },
+    ]
+    result = evaluate_detection_map(truths, predictions, iou_threshold=0.5)
+    metrics = result["per_class"]["3"]
+    assert metrics["ground_truth_count"] == 1
+    assert metrics["ignored_detections"] == 1
+    assert metrics["false_positives"] == 1
+    assert metrics["true_positives"] == 1
