@@ -40,7 +40,10 @@ denominator. A detection matched to an ignored annotation is excluded from both
 true- and false-positive counts. Crowd matching follows COCO bbox semantics:
 intersection divided by detection area, and multiple detections may match the
 same crowd region. Ordinary non-ignored ground truths take precedence over
-ignored/crowd regions when a detection overlaps both.
+ignored/crowd regions when a detection overlaps both. The explicit `ignore`
+flag is a QCA extension; pycocotools' bbox preparation derives its ignore flag
+from `iscrowd`, so explicit-ignore behavior is unit-tested separately rather
+than included in the COCOeval parity claim.
 
 Per-class AP uses interpolated precision sampled at 101 recall levels by default.
 Macro mAP averages classes represented in ground truth; classes without ground
@@ -65,11 +68,13 @@ COCOeval's `maxDets=1/10` summaries, or all image/category accumulation details.
 
 The optional `detection-test` dependency installs `pycocotools` for a reference
 test that compares QCA's per-class and aggregate multi-IoU AP with
-`pycocotools.COCOeval`. The fixtures cover bounding boxes, crowd and ignore annotations, all-area
+`pycocotools.COCOeval`. The reference fixtures cover bounding boxes, crowd annotations, all-area
 evaluation, deterministic confidence ordering, and the default per-image/category
 cap of 100. A crowd fixture includes detections contained within crowd regions
 whose ordinary IoU would be below threshold, validating COCO's crowd overlap
-denominator and ignored-detection handling. These tests do not imply parity for
+denominator and ignored-detection handling. Explicit QCA `ignore` flags have
+separate unit coverage because their bbox behavior is not equivalent to the
+pycocotools `COCOeval` preparation path. These tests do not imply parity for
 excluded COCOeval features or arbitrary datasets.
 
 Run the reference test with:
