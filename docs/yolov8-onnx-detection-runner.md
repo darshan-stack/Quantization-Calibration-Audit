@@ -3,7 +3,8 @@
 QCA now includes a bounded end-to-end inference path for one explicitly declared
 YOLOv8 raw detection export. It runs supplied FP32 and INT8 ONNX artifacts on
 the same COCO bounding-box image set, decodes the declared raw output, applies
-class-aware NMS and reports single-threshold AP, QCA COCO-style IoU-averaged AP, and session-call latency.
+class-aware NMS and reports single-threshold AP, QCA COCO-style IoU-averaged AP,
+and session-call latency.
 
 ## Supported contract
 
@@ -66,7 +67,8 @@ The report includes model and annotation SHA-256 hashes, per-image hashes,
 runtime/provider metadata, the complete preprocessing/decoder contract (including
 resize mode, letterbox padding value and alignment in its fingerprint),
 single-IoU mAP, QCA COCO-style `map_50`, `map_75`, and `map_50_95`, and
-P50/P95/P99 session-call latency. The multi-IoU metric is not full COCOeval parity. FP32 and INT8 are evaluated
+P50/P95/P99 session-call latency. The multi-IoU metric is not full COCOeval
+parity. FP32 and INT8 are evaluated
 separately using the same image set and configuration. The runner does not
 quantize either model.
 
@@ -88,7 +90,8 @@ quantize either model.
 - Letterbox scale factors are computed from the actual rounded resized dimensions;
   left/top padding is inverted before clipping boxes to the original image. This
   preserves the exact transform even when integer resize rounding makes horizontal
-  and vertical scales differ slightly.\n- Paired deltas are meaningful only when the two artifacts implement equivalent
+  and vertical scales differ slightly.
+- Paired deltas are meaningful only when the two artifacts implement equivalent
   detector semantics and use a verified matching class/preprocessing contract.
 
 The runner is a first evaluation vertical, not yet integrated into the web
