@@ -128,11 +128,11 @@ def load_coco_detection_dataset(
             )
         iscrowd = annotation.get("iscrowd", 0)
         ignore = annotation.get("ignore", 0)
-        if iscrowd not in (0, 1, False, True):
+        if type(iscrowd) not in (int, bool) or iscrowd not in (0, 1):
             raise DetectionDatasetError(
                 f"annotations[{index}].iscrowd must be 0 or 1"
             )
-        if ignore not in (0, 1, False, True):
+        if type(ignore) not in (int, bool) or ignore not in (0, 1):
             raise DetectionDatasetError(
                 f"annotations[{index}].ignore must be 0 or 1"
             )
