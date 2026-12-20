@@ -182,7 +182,7 @@ def main() -> None:
     detection_parser.add_argument("--score-threshold", type=float, default=0.25)
     detection_parser.add_argument("--nms-iou-threshold", type=float, default=0.45)
     detection_parser.add_argument("--metric-iou-threshold", type=float, default=0.5)
-    detection_parser.add_argument("--match-policy", choices=["greedy", "optimal"],
+    detection_parser.add_argument("--match-policy", choices=["greedy"],
                                   default="greedy")
     detection_parser.add_argument("--max-detections", type=int, default=300)
     detection_parser.add_argument("--warmup-runs", type=int, default=5)
