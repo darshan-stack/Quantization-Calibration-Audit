@@ -189,7 +189,7 @@ def evaluate_detection_map(
                 "and NMS are not performed."
             ),
             "Classes absent from ground truth are excluded from macro mAP.",
-            "This is single-IoU-threshold AP, not COCO mAP@[.50:.95].",
+            "This single-threshold API is distinct from the QCA COCO-style multi-IoU metric; neither claims full COCOeval parity.",
         ],
     }
 
