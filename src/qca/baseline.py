@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -90,7 +90,7 @@ class BaselineRegistry:
             "key": key,
             "name": name or report.run_id,
             "run_id": report.run_id,
-            "created_at": datetime.now(timezone.utc).isoformat(),
+            "created_at": datetime.now(UTC).isoformat(),
             "report": report.model_dump(mode="json"),
         }
 
@@ -251,7 +251,7 @@ def compare_reports(
         gates_passed = gates_passed and bool(latency_results.get("passes_latency_gate", True))
 
     return {
-        "comparison_timestamp": datetime.now(timezone.utc).isoformat(),
+        "comparison_timestamp": datetime.now(UTC).isoformat(),
         "baseline_run_id": baseline.run_id,
         "candidate_run_id": candidate.run_id,
         "accuracy": accuracy_results,
