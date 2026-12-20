@@ -49,8 +49,10 @@ qca evaluate-detection-pair model.fp32.onnx model.int8.onnx \
   --output runs/detection-pair.json
 ```
 
-`--match-policy` defaults to `greedy` (highest-IoU unmatched ground truth in
-score order). Use `optimal` for per-image Hungarian one-to-one assignment; see
+`--match-policy` is fixed to `greedy`: predictions are matched in descending
+confidence order to the highest-IoU unmatched ground truth. Global Hungarian
+assignment is deliberately excluded because it can distort AP's
+confidence-ranked precision-recall curve. See
 [`detection-metrics.md`](detection-metrics.md).
 
 The category IDs must include every COCO category and be ordered exactly as
