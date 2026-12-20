@@ -416,7 +416,10 @@ def test_runtime_comparison_identifies_provider_and_operator_changes():
     assert result["cpu_fallback"]["int8_node_events"] == 3
     assert result["cpu_fallback"]["delta_node_events"] == 2
     assert result["cpu_fallback"]["assessment"] == "increased"
-    assert result["provider_node_event_comparison"]["CUDAExecutionProvider"]["delta_node_events"] == -2
+    assert (
+        result["provider_node_event_comparison"]["CUDAExecutionProvider"]["delta_node_events"]
+        == -2
+    )
     assert result["operator_trace_duration_comparison"][0]["op_name"] in {
         "Shape", "QuantizeLinear", "Conv", "Relu"
     }
@@ -442,7 +445,9 @@ def test_runtime_comparison_handles_missing_or_unprofiled_traces():
     assert result["model_only_latency_comparison"]["mean"]["change_percent"] == 0.0
 
     partial = dict(unprofiled)
-    partial["runtime_profile"] = {"ort_trace": {"provider_node_counts": {"CPUExecutionProvider": 2}}}
+    partial["runtime_profile"] = {
+        "ort_trace": {"provider_node_counts": {"CPUExecutionProvider": 2}}
+    }
     incomplete = evaluation.compare_runtime_profiles(unprofiled, partial)
     assert incomplete["trace_status"] == "incomplete"
     assert incomplete["provider_node_event_comparison"] is None
