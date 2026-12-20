@@ -34,7 +34,8 @@ because it can reassign matches across confidence ranks and distort the
 precision-recall curve. Duplicate matches, wrong-image detections and
 below-threshold detections are false positives.
 
-Ground-truth records may include boolean `iscrowd` and `ignore` flags.
+Ground-truth records may include COCO `area` plus boolean `iscrowd` and
+`ignore` flags.
 Ignored/crowd annotations do not contribute to the positive ground-truth
 denominator. A detection matched to an ignored annotation is excluded from both
 true- and false-positive counts. Crowd matching follows COCO bbox semantics:
@@ -60,17 +61,24 @@ configurable through `max_detections_per_image_category`; the COCO-style API
 defaults it to 100. The YOLOv8 runner includes this as `coco_style_metrics`
 alongside the configurable single-threshold `metrics` result.
 
+The multi-IoU API also reports `map_small`, `map_medium`, and `map_large`
+using COCO area ranges: small [0, 32²], medium [32², 96²], and large
+[96², 1e10]. Endpoints are inclusive, matching COCOeval's outside-range checks.
+Ground-truth filtering uses annotation area when available; for backward-
+compatible bbox-only records without area, QCA falls back to bbox area.
+Detection filtering always uses decoded bbox area.
+
 This is **QCA COCO-style IoU-averaged AP**, not a claim of full COCOeval parity.
-The metric core does not implement COCO area ranges,
-COCOeval's `maxDets=1/10` summaries, or all image/category accumulation details.
+The metric core does not implement COCOeval's `maxDets=1/10` summaries or all
+image/category accumulation details.
 
 ## Reference validation
 
 The optional `detection-test` dependency installs `pycocotools` for a reference
 test that compares QCA's per-class and aggregate multi-IoU AP with
-`pycocotools.COCOeval`. The reference fixtures cover bounding boxes, crowd annotations, all-area
-evaluation, deterministic confidence ordering, and the default per-image/category
-cap of 100. A crowd fixture includes detections contained within crowd regions
+`pycocotools.COCOeval`. The reference fixtures cover bounding boxes, crowd annotations, all-area and
+small/medium/large area-range evaluation, deterministic confidence ordering,
+and the default per-image/category cap of 100. A crowd fixture includes detections contained within crowd regions
 whose ordinary IoU would be below threshold, validating COCO's crowd overlap
 denominator and ignored-detection handling. Explicit QCA `ignore` flags have
 separate unit coverage because their bbox behavior is not equivalent to the
