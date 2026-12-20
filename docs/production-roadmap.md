@@ -41,6 +41,10 @@
 - [x] Slice minimum-support flagging (`min_slice_samples`): short slices are
       reported in diagnostics and warnings but do not change gate pass/fail
 - [x] Detection matching policies: `greedy` and `optimal` (Hungarian one-to-one)
+- [x] QCA COCO-style multi-IoU AP/AR summaries across IoU 0.50:0.05:0.95,
+      including AP/AR by area and maxDets summaries (explicitly not full COCOeval parity)
+- [x] YOLOv8 ONNX runner stretch and centered letterbox preprocessing with
+      transform-aware box recovery and preprocessing fingerprints
 - [x] Segmentation metrics: polygon rasterization, mask IoU and mask mAP
       (`qca.segmentation_evaluation`)
 - [x] CI vulnerability scan (`pip-audit`) alongside SBOM generation and upload
@@ -53,8 +57,8 @@
    - Additional quantizers and accelerator runtimes stay isolated behind their
      own adapters; segmentation model decoding remains model-specific.
 2. **Richer detection policies**
-   - Multi-IoU COCO mAP and letterbox preprocessing where an export contract
-     requires them.
+   - Additional detector-specific resize/augmentation contracts and broader
+     COCO evaluation semantics, each with adapter-specific reference fixtures.
 
 ## Explicit non-goals
 
