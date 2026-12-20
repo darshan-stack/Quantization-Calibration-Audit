@@ -434,7 +434,9 @@ def evaluate_detection_map_coco_style(
     }
     all_area = per_area["all"]
 
-    def evaluate_recall_at_limit(limit: int) -> dict[str, Any]:
+    def evaluate_recall_at_limit(
+        limit: int, area_range: tuple[float, float]
+    ) -> dict[str, Any]:
         per_threshold = {
             f"{threshold:.2f}": evaluate_detection_map(
                 ground_truth,
@@ -442,7 +444,7 @@ def evaluate_detection_map_coco_style(
                 iou_threshold=threshold,
                 recall_points=recall_points,
                 max_detections_per_image_category=limit,
-                area_range=area_ranges["all"],
+                area_range=area_range,
             )
             for threshold in COCO_STYLE_IOU_THRESHOLDS
         }
@@ -469,22 +471,14 @@ def evaluate_detection_map_coco_style(
         }
 
     recall_summaries = {
-        "1": evaluate_recall_at_limit(1),
-        "10": evaluate_recall_at_limit(10),
-        "100": {
-            "max_detections": 100,
-            "average_recall": all_area["average_recall"],
-            "evaluated_class_count": all_area["evaluated_class_count"],
-            "per_class": all_area["per_class_average_recall"],
-            "per_iou_threshold": {
-                threshold: {
-                    class_id: result["per_class"][class_id]["final_recall"]
-                    for class_id in result["per_class"]
-                }
-                for threshold, result in all_area["per_iou_threshold"].items()
-            },
-        },
+        "1": evaluate_recall_at_limit(1, area_ranges["all"]),
+        "10": evaluate_recall_at_limit(10, area_ranges["all"]),
+        "100": evaluate_recall_at_limit(100, area_ranges["all"]),
     }
+    for label, bounds in area_ranges.items():
+        per_area[label]["average_recall_100"] = evaluate_recall_at_limit(
+            100, bounds
+        )["average_recall"]
     return {
         "metric": "QCA_COCO_STYLE_mAP@[.50:.95]",
         "iou_thresholds": list(COCO_STYLE_IOU_THRESHOLDS),
@@ -500,9 +494,9 @@ def evaluate_detection_map_coco_style(
         "average_recall_1": recall_summaries["1"]["average_recall"],
         "average_recall_10": recall_summaries["10"]["average_recall"],
         "average_recall_100": recall_summaries["100"]["average_recall"],
-        "average_recall_small": per_area["small"]["average_recall"],
-        "average_recall_medium": per_area["medium"]["average_recall"],
-        "average_recall_large": per_area["large"]["average_recall"],
+        "average_recall_small": per_area["small"]["average_recall_100"],
+        "average_recall_medium": per_area["medium"]["average_recall_100"],
+        "average_recall_large": per_area["large"]["average_recall_100"],
         "recall_summaries": recall_summaries,
         "evaluated_class_count": all_area["evaluated_class_count"],
         "per_class": all_area["per_class"],
