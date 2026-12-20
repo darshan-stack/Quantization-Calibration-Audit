@@ -96,7 +96,7 @@ the default per-image/category cap of 100, and AR summaries at maxDets 1, 10,
 and 100. A crowd fixture includes detections contained within crowd regions
 whose ordinary IoU would be below threshold, validating COCO's crowd overlap
 denominator and ignored-detection handling. An area-range fixture verifies that
-an out-of-range detection remains ignored even when it matches an in-range
+an out-of-range detection remains a true positive when it matches an in-range
 ground truth. A separate QCA-extension unit test verifies stable ordering
 between explicit-ignore and crowd annotations. Explicit QCA `ignore` flags have
 separate unit coverage because their bbox behavior is not equivalent to the
