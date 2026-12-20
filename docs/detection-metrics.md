@@ -44,8 +44,9 @@ annotation is excluded from both true- and false-positive counts. Crowd matching
 follows COCO bbox semantics: intersection divided by detection area, and
 multiple detections may match the same crowd region. Ordinary non-ignored
 ground truths take precedence over ignored/crowd regions when a detection
-overlaps both. For area-specific metrics, detections outside the selected area
-range are ignored even if they geometrically match an in-range ground truth. The explicit `ignore`
+overlaps both. For area-specific metrics, an out-of-range detection is ignored
+only when it remains unmatched; a match to an in-range ground truth remains
+valid, matching COCOeval's accumulation rules. The explicit `ignore`
 flag is a QCA extension; pycocotools' bbox preparation derives its ignore flag
 from `iscrowd`, so explicit-ignore behavior is unit-tested separately rather
 than included in the COCOeval parity claim.
