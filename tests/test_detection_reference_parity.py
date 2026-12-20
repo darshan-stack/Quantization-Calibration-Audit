@@ -446,3 +446,59 @@ def test_qca_max_dets_average_recall_matches_pycocotools() -> None:
         assert qca["recall_summaries"][str(limit)]["average_recall"] == pytest.approx(
             expected, abs=1e-10
         )
+
+def test_qca_equal_score_order_matches_cocoeval_stable_sort() -> None:
+    coco_module = pytest.importorskip("pycocotools.coco")
+    eval_module = pytest.importorskip("pycocotools.cocoeval")
+    coco_gt = coco_module.COCO()
+    images = [{"id": 1, "file_name": "one.jpg", "width": 64, "height": 64}]
+    categories = [{"id": 3, "name": "robot"}]
+    annotations = [
+        {"id": 1, "image_id": 1, "category_id": 3, "bbox": [0, 0, 10, 10]}
+    ]
+    # The false positive is deliberately first. COCOeval's stable mergesort
+    # keeps this order for tied scores; a box-coordinate tie-breaker would not.
+    predictions = [
+        {"image_id": 1, "category_id": 3, "bbox": [20, 20, 10, 10], "score": 0.9},
+        {"image_id": 1, "category_id": 3, "bbox": [0, 0, 10, 10], "score": 0.9},
+    ]
+    coco_gt.dataset = {
+        "info": {},
+        "images": images,
+        "categories": categories,
+        "annotations": [
+            {**item, "area": item["bbox"][2] * item["bbox"][3], "iscrowd": 0}
+            for item in annotations
+        ],
+    }
+    coco_gt.createIndex()
+    reference = eval_module.COCOeval(
+        coco_gt, coco_gt.loadRes(predictions), iouType="bbox"
+    )
+    reference.params.imgIds = [1]
+    reference.params.catIds = [3]
+    reference.params.iouThrs = np.asarray(COCO_STYLE_IOU_THRESHOLDS, dtype=np.float64)
+    reference.evaluate()
+    reference.accumulate()
+    precision = reference.eval["precision"][:, :, 0, 0, -1]
+    valid = precision[precision > -1]
+    expected_ap = float(np.mean(valid))
+
+    qca = evaluate_detection_map_coco_style(
+        [{"image_id": "1", "class_id": 3, "box": [0, 0, 10, 10]}],
+        [
+            {
+                "image_id": str(item["image_id"]),
+                "class_id": item["category_id"],
+                "box": [
+                    item["bbox"][0],
+                    item["bbox"][1],
+                    item["bbox"][0] + item["bbox"][2],
+                    item["bbox"][1] + item["bbox"][3],
+                ],
+                "score": item["score"],
+            }
+            for item in predictions
+        ],
+    )
+    assert qca["map_50_95"] == pytest.approx(expected_ap, abs=1e-10)

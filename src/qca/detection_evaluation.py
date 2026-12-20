@@ -34,6 +34,14 @@ def box_iou(first: Sequence[float], second: Sequence[float]) -> float:
     return intersection / union if union > 0 else 0.0
 
 
+def _image_id_sort_key(image_id: str) -> tuple[int, int | str]:
+    """Match COCOeval's ascending image-id accumulation order where possible."""
+    try:
+        return (0, int(image_id))
+    except ValueError:
+        return (1, image_id)
+
+
 def _records(records: Sequence[Mapping[str, Any]], *, predictions: bool) -> list[dict[str, Any]]:
     result: list[dict[str, Any]] = []
     for index, record in enumerate(records):
@@ -76,6 +84,9 @@ def _records(records: Sequence[Mapping[str, Any]], *, predictions: bool) -> list
             if not math.isfinite(score) or not 0 <= score <= 1:
                 raise ValueError(f"Prediction {index} score must be finite and in [0, 1]")
             item["score"] = score
+            # Stable tie ordering follows the original prediction-list order
+            # within an image, as in COCOeval's mergesort-based evaluation.
+            item["_input_order"] = index
         result.append(item)
     return result
 
@@ -235,10 +246,14 @@ def evaluate_detection_map(
             for item in items
             if not item["ignore"] and not item["iscrowd"]
         )
-        ranked = sorted(
-            pred_by_class.get(class_id, []),
-            key=lambda item: (-item["score"], item["image_id"], item["box"]),
+        ranking_key = lambda item: (
+            -item["score"],
+            _image_id_sort_key(item["image_id"]),
+            item["_input_order"],
         )
+        # COCOeval sorts image ids before accumulation and uses stable score
+        # sorting, preserving input order for equal-score detections per image.
+        ranked = sorted(pred_by_class.get(class_id, []), key=ranking_key)
         if max_detections_per_image_category is not None:
             retained_by_image: dict[str, list[dict[str, Any]]] = defaultdict(list)
             for detection in ranked:
@@ -247,7 +262,7 @@ def evaluate_detection_map(
                     image_detections.append(detection)
             ranked = sorted(
                 (detection for items in retained_by_image.values() for detection in items),
-                key=lambda item: (-item["score"], item["image_id"], item["box"]),
+                key=ranking_key,
             )
         flags = _match_predictions(ranked, gt_by_key, class_id, iou_threshold)
         if area_range is not None:

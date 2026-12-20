@@ -56,7 +56,10 @@ truth are excluded.
 thresholds 0.50, 0.55, ..., 0.95 and averages the ten AP values. It reports
 `map_50`, `map_75`, and `map_50_95`, including per-class and per-threshold
 results. The metric core applies COCOeval's default `maxDets=100` cap
-independently for each image/category after confidence ranking. The cap is
+independently for each image/category after confidence ranking. Equal-score
+detections preserve input order within an image, while image IDs are ordered
+numerically when possible for cross-image accumulation, matching COCOeval's
+stable sorting behavior for standard integer COCO image IDs. The cap is
 configurable through `max_detections_per_image_category`; the COCO-style API
 defaults it to 100. It also reports COCO average-recall summaries `AR@1`,
 `AR@10`, and `AR@100`, averaged over the ten IoU thresholds and valid classes.
