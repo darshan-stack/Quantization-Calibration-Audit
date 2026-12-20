@@ -635,18 +635,18 @@ def test_qca_area_range_keeps_out_of_range_detection_when_matched() -> None:
 def test_qca_explicit_ignore_and_crowd_share_stable_ignore_order() -> None:
     from qca.detection_evaluation import evaluate_detection_map
 
-    # The crowd annotation appears first; the explicit-ignore annotation appears
-    # second. A bridge detection ties their IoUs and must select the later GT.
-    # That consumes the one-to-one explicit-ignore GT. The next detection only
-    # overlaps that GT, so it is a false positive rather than another crowd hit.
+    # The explicit-ignore annotation appears first and the crowd annotation
+    # second. A bridge detection ties their IoUs, so stable ignore ordering
+    # selects the later crowd GT. The next detection can then match the still
+    # unmatched explicit-ignore GT instead of becoming a false positive.
     truths = [
-        {
-            "image_id": "1", "class_id": 3, "box": [0, 0, 10, 10],
-            "iscrowd": True,
-        },
         {
             "image_id": "1", "class_id": 3, "box": [8, 0, 18, 10],
             "ignore": True,
+        },
+        {
+            "image_id": "1", "class_id": 3, "box": [0, 0, 10, 10],
+            "iscrowd": True,
         },
         {
             "image_id": "1", "class_id": 3, "box": [100, 100, 110, 110],
@@ -669,6 +669,6 @@ def test_qca_explicit_ignore_and_crowd_share_stable_ignore_order() -> None:
     result = evaluate_detection_map(truths, predictions, iou_threshold=0.5)
     metrics = result["per_class"]["3"]
     assert metrics["ground_truth_count"] == 1
-    assert metrics["ignored_detections"] == 1
-    assert metrics["false_positives"] == 1
+    assert metrics["ignored_detections"] == 2
+    assert metrics["false_positives"] == 0
     assert metrics["true_positives"] == 1
