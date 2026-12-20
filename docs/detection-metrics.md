@@ -52,9 +52,9 @@ metrics = evaluate_detection_map(
 print(metrics["mean_average_precision"])
 ```
 
-## Important limitations
+## Multi-IoU AP\n\n`evaluate_detection_map_coco_style` evaluates the same decoded detections at\nIoU thresholds 0.50, 0.55, ..., 0.95 and averages the ten AP values. It reports\n`map_50`, `map_75`, and `map_50_95`, including per-class and per-threshold\nresults. The end-to-end YOLOv8 runner includes this as `coco_style_metrics`\nalongside the configurable single-threshold `metrics` result.\n\nThis is explicitly **QCA COCO-style IoU-averaged AP**, not full COCOeval parity.\nIt does not implement COCO area ranges, crowd/ignore matching, or the complete\nCOCOeval image/category/maxDets accumulation rules.\n\n## Important limitations
 
-- This is single-threshold AP (for example, mAP@0.5), not COCO mAP@[.50:.95].
+- The base `evaluate_detection_map` API remains single-threshold AP. The separate\n  multi-IoU API is COCO-style, not full COCOeval parity.
 - Classes with no ground-truth instances are excluded from macro mAP.
 - It does not perform NMS or model-specific tensor decoding.
 - Segmentation mask metrics live in `qca.segmentation_evaluation`; see
