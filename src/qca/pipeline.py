@@ -8,7 +8,7 @@ import hashlib
 import json
 import uuid
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -134,7 +134,7 @@ def run_audit(
         if label_index < 0:
             raise ValueError(f"Evaluation label for sample {sample.sample_id!r} cannot be negative")
 
-    run_id = f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex[:8]}"
+    run_id = f"{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex[:8]}"
     output = (base / config.output_dir / run_id).resolve()
     output.mkdir(parents=True, exist_ok=False)
     quantized_path = output / "model.int8.onnx"
