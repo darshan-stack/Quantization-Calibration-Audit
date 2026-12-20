@@ -37,11 +37,15 @@ below-threshold detections are false positives.
 Ground-truth records may include COCO `area` plus boolean `iscrowd` and
 `ignore` flags.
 Ignored/crowd annotations do not contribute to the positive ground-truth
-denominator. A detection matched to an ignored annotation is excluded from both
-true- and false-positive counts. Crowd matching follows COCO bbox semantics:
-intersection divided by detection area, and multiple detections may match the
-same crowd region. Ordinary non-ignored ground truths take precedence over
-ignored/crowd regions when a detection overlaps both. The explicit `ignore`
+denominator. Matching prioritizes ordinary ground truths, then processes ignored
+and crowd ground truths in their original relative order (the same stable
+ignore-flag ordering used by COCOeval). A detection matched to an ignored
+annotation is excluded from both true- and false-positive counts. Crowd matching
+follows COCO bbox semantics: intersection divided by detection area, and
+multiple detections may match the same crowd region. Ordinary non-ignored
+ground truths take precedence over ignored/crowd regions when a detection
+overlaps both. For area-specific metrics, detections outside the selected area
+range are ignored even if they geometrically match an in-range ground truth. The explicit `ignore`
 flag is a QCA extension; pycocotools' bbox preparation derives its ignore flag
 from `iscrowd`, so explicit-ignore behavior is unit-tested separately rather
 than included in the COCOeval parity claim.
@@ -91,7 +95,10 @@ small/medium/large area-range evaluation, deterministic confidence ordering,
 the default per-image/category cap of 100, and AR summaries at maxDets 1, 10,
 and 100. A crowd fixture includes detections contained within crowd regions
 whose ordinary IoU would be below threshold, validating COCO's crowd overlap
-denominator and ignored-detection handling. Explicit QCA `ignore` flags have
+denominator and ignored-detection handling. An area-range fixture verifies that
+an out-of-range detection remains ignored even when it matches an in-range
+ground truth. A separate QCA-extension unit test verifies stable ordering
+between explicit-ignore and crowd annotations. Explicit QCA `ignore` flags have
 separate unit coverage because their bbox behavior is not equivalent to the
 pycocotools `COCOeval` preparation path. These tests do not imply parity for
 excluded COCOeval features or arbitrary datasets.
