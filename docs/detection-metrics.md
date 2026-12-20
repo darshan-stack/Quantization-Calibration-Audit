@@ -75,6 +75,15 @@ Area-specific `AR_small`, `AR_medium`, and `AR_large` use maxDets=100, as in
 the standard COCO summary. The YOLOv8 runner includes this as
 `coco_style_metrics` alongside the configurable single-threshold `metrics` result.
 
+Category matching follows COCOeval's default `useCats=1` mode: detections are
+matched only against ground truths with the same class/category ID. A detection
+whose box overlaps another category's ground truth is still a false positive
+for its predicted category when it has no same-category match. Macro AP and AR
+average only categories with at least one non-ignored ground-truth instance in
+the selected area range; categories containing only ignored/crowd instances
+are excluded, as they are undefined in COCOeval's accumulated precision/recall
+arrays. QCA does not implement proposal-style `useCats=0` evaluation.
+
 The multi-IoU API also reports `map_small`, `map_medium`, and `map_large`
 using COCO area ranges: small [0, 32²], medium [32², 96²], and large
 [96², 1e10]. Endpoints are inclusive, matching COCOeval's outside-range checks.
@@ -115,7 +124,8 @@ uv run pytest tests/test_detection_reference_parity.py
 
 - The base `evaluate_detection_map` API remains single-threshold AP.
 - The multi-IoU API is COCO-style and does not claim full COCOeval parity.
-- Classes with no ground-truth instances are excluded from macro mAP.
+- Category-aware evaluation follows `useCats=1`; proposal-style `useCats=0` is unsupported.
+- Categories with no non-ignored ground-truth instances in an area range are excluded from macro AP/AR.
 - The metric core does not perform NMS or model-specific tensor decoding.
 - Segmentation mask metrics live in `qca.segmentation_evaluation`; see
   [segmentation-metrics.md](segmentation-metrics.md).
