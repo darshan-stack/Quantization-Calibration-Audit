@@ -476,9 +476,11 @@ def evaluate_detection_map_coco_style(
         "100": evaluate_recall_at_limit(100, area_ranges["all"]),
     }
     for label, bounds in area_ranges.items():
-        per_area[label]["average_recall_100"] = evaluate_recall_at_limit(
-            100, bounds
-        )["average_recall"]
+        per_area[label]["average_recall_100"] = (
+            evaluate_recall_at_limit(100, bounds)["average_recall"]
+            if per_area[label]["evaluated_class_count"]
+            else None
+        )
     return {
         "metric": "QCA_COCO_STYLE_mAP@[.50:.95]",
         "iou_thresholds": list(COCO_STYLE_IOU_THRESHOLDS),
