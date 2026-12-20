@@ -149,7 +149,8 @@ def _provider_execution_evidence(
             requested_count / observed_count if observed_count else None
         ) if trace_enabled else None,
         "interpretation": (
-            "Session provider registration and available-provider lists are capability/configuration "
+            "Session provider registration and available-provider lists are "
+            "capability/configuration "
             "signals, not proof of node execution. When profiling is enabled, node-event provider "
             "labels are observed placement evidence for the profiled run; event counts are not "
             "unique graph-node counts and do not measure accelerator utilization."
