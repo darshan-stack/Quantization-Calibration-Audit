@@ -672,3 +672,119 @@ def test_qca_explicit_ignore_and_crowd_share_stable_ignore_order() -> None:
     assert metrics["ignored_detections"] == 2
     assert metrics["false_positives"] == 0
     assert metrics["true_positives"] == 1
+
+
+def test_qca_category_isolation_and_macro_average_match_cocoeval() -> None:
+    coco_module = pytest.importorskip("pycocotools.coco")
+    eval_module = pytest.importorskip("pycocotools.cocoeval")
+    coco_gt = coco_module.COCO()
+    images = [
+        {"id": 1, "file_name": "one.jpg", "width": 64, "height": 64},
+        {"id": 2, "file_name": "two.jpg", "width": 64, "height": 64},
+    ]
+    categories = [
+        {"id": 3, "name": "robot"},
+        {"id": 8, "name": "person"},
+        {"id": 11, "name": "crowd-only"},
+    ]
+    annotations = [
+        {"id": 1, "image_id": 1, "category_id": 3, "bbox": [0, 0, 10, 10]},
+        {"id": 2, "image_id": 1, "category_id": 8, "bbox": [20, 20, 10, 10]},
+        {"id": 3, "image_id": 2, "category_id": 8, "bbox": [0, 0, 10, 10]},
+        {
+            "id": 4, "image_id": 2, "category_id": 11,
+            "bbox": [40, 40, 10, 10], "iscrowd": 1,
+        },
+    ]
+    predictions = [
+        # This overlaps category 8's GT but is category 3, so useCats=1
+        # must count it as a false positive for category 3.
+        {"image_id": 1, "category_id": 3, "bbox": [20, 20, 10, 10], "score": 0.99},
+        {"image_id": 1, "category_id": 8, "bbox": [20, 20, 10, 10], "score": 0.95},
+        # This overlaps a category 11 crowd GT, but the category mismatch means
+        # it remains a false positive for category 8.
+        {"image_id": 2, "category_id": 8, "bbox": [40, 40, 10, 10], "score": 0.90},
+        # The category 11 crowd match is ignored; that category has no positives.
+        {"image_id": 2, "category_id": 11, "bbox": [40, 40, 10, 10], "score": 0.85},
+        {"image_id": 2, "category_id": 8, "bbox": [0, 0, 10, 10], "score": 0.80},
+    ]
+
+    coco_gt.dataset = {
+        "info": {},
+        "images": images,
+        "categories": categories,
+        "annotations": [
+            {
+                **item,
+                "area": item["bbox"][2] * item["bbox"][3],
+                "iscrowd": item.get("iscrowd", 0),
+            }
+            for item in annotations
+        ],
+    }
+    coco_gt.createIndex()
+    reference = eval_module.COCOeval(
+        coco_gt, coco_gt.loadRes(predictions), iouType="bbox"
+    )
+    reference.params.imgIds = [1, 2]
+    reference.params.catIds = [3, 8, 11]
+    reference.params.iouThrs = np.asarray(COCO_STYLE_IOU_THRESHOLDS, dtype=np.float64)
+    reference.evaluate()
+    reference.accumulate()
+
+    qca_ground_truth = [
+        {
+            "image_id": str(item["image_id"]),
+            "class_id": item["category_id"],
+            "box": [
+                item["bbox"][0], item["bbox"][1],
+                item["bbox"][0] + item["bbox"][2],
+                item["bbox"][1] + item["bbox"][3],
+            ],
+            "iscrowd": bool(item.get("iscrowd", 0)),
+        }
+        for item in annotations
+    ]
+    qca_predictions = [
+        {
+            "image_id": str(item["image_id"]),
+            "class_id": item["category_id"],
+            "box": [
+                item["bbox"][0], item["bbox"][1],
+                item["bbox"][0] + item["bbox"][2],
+                item["bbox"][1] + item["bbox"][3],
+            ],
+            "score": item["score"],
+        }
+        for item in predictions
+    ]
+    qca = evaluate_detection_map_coco_style(qca_ground_truth, qca_predictions)
+
+    expected_per_class: dict[int, float] = {}
+    expected_recall: dict[int, float] = {}
+    for category_index, category in enumerate(categories):
+        precision = reference.eval["precision"][:, :, category_index, 0, -1]
+        valid_precision = precision[precision > -1]
+        recall = reference.eval["recall"][:, category_index, 0, -1]
+        valid_recall = recall[recall > -1]
+        if valid_precision.size:
+            expected_per_class[category["id"]] = float(np.mean(valid_precision))
+        if valid_recall.size:
+            expected_recall[category["id"]] = float(np.mean(valid_recall))
+
+    assert set(expected_per_class) == {3, 8}
+    assert set(qca["per_class"]) == {"3", "8"}
+    for category_id, expected_ap in expected_per_class.items():
+        assert qca["per_class"][str(category_id)]["average_precision_50_95"] == pytest.approx(
+            expected_ap, abs=1e-10
+        )
+    assert qca["map_50_95"] == pytest.approx(
+        float(np.mean(list(expected_per_class.values()))), abs=1e-10
+    )
+    threshold_metrics = qca["per_iou_threshold"]["0.50"]["per_class"]
+    assert threshold_metrics["3"]["false_positives"] == 1
+    assert threshold_metrics["8"]["false_positives"] == 1
+    assert qca["per_area"]["all"]["average_recall_100"] == pytest.approx(
+        float(np.mean(list(expected_recall.values()))), abs=1e-10
+    )
+
