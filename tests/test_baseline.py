@@ -97,9 +97,8 @@ def test_baseline_registry_delete(tmp_path: Path):
     assert registry.get_baseline(key) is None
 
     # Delete non-existent
-    deleted = registry.delete_baseline("nonexistent")
+    deleted = registry.delete_baseline("0" * 32)
     assert not deleted
-
 
 
 def test_baseline_identity_includes_runtime_and_target_fingerprint(tmp_path: Path):
@@ -130,6 +129,7 @@ def test_baseline_registry_rejects_invalid_keys_before_file_access(
         registry.delete_baseline(invalid_key)
 
     assert outside.read_text(encoding="utf-8") == "sentinel"
+
 
 def test_compare_reports_no_regression(tmp_path: Path):
     baseline = _make_report("baseline-run", accuracy=0.94, p95=10.0)
