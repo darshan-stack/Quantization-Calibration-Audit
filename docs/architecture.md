@@ -53,3 +53,20 @@ warmup excluded. It is not end-to-end pipeline latency, concurrent-serving
 capacity, power, thermal behavior, or a hard real-time guarantee. Compare runs
 only when provider, host, runtime, thread settings, batch/input shape and
 measurement protocol are suitably aligned.
+
+
+## Execution-provider evidence
+
+QCA records three distinct facts: providers reported as available by the installed
+ONNX Runtime build, providers registered on the inference session, and provider
+labels observed on node events in an ONNX Runtime profiling trace. The first two
+are capability/configuration signals; neither proves that a provider executed
+model nodes.
+
+When runtime profiling is enabled, QCA summarizes observed node-event counts by
+provider for FP32 and INT8 separately. If profiling is disabled, execution
+placement is reported as not profiled rather than inferred from session
+registration. Observed provider event counts are trace events, not unique graph
+nodes, utilization percentages, or proof of device-wide performance. A CPU
+provider registered as a fallback is reported separately from CPU node events
+actually observed in the trace.
