@@ -24,6 +24,8 @@
       provider fingerprints captured per evaluation (`runtime_profile`)
 - [x] Runtime provider execution evidence: distinguish ORT-available and session-registered
       providers from node-provider events observed in optional profiling traces
+- [x] Operator-level runtime diagnostics: provider/operator event counts, accumulated
+      trace durations, missing-duration accounting and top-20 slowest node events
 - [x] Baseline registry keyed by model, dataset, preprocessing, provider,
       thread and quantization settings (`qca.baseline`)
 - [x] Baseline comparison with accuracy/latency regression gates and CI gate
