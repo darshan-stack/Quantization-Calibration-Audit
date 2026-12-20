@@ -502,3 +502,73 @@ def test_qca_equal_score_order_matches_cocoeval_stable_sort() -> None:
         ],
     )
     assert qca["map_50_95"] == pytest.approx(expected_ap, abs=1e-10)
+
+def test_qca_equal_iou_ground_truth_tie_matches_cocoeval() -> None:
+    coco_module = pytest.importorskip("pycocotools.coco")
+    eval_module = pytest.importorskip("pycocotools.cocoeval")
+    coco_gt = coco_module.COCO()
+    images = [{"id": 1, "file_name": "one.jpg", "width": 64, "height": 64}]
+    categories = [{"id": 3, "name": "robot"}]
+    # The first detection overlaps both GT boxes at IoU 0.8. COCOeval's
+    # >= comparison selects the later GT; the second detection then matches
+    # the earlier GT. A strict > comparison incorrectly leaves it unmatched.
+    annotations = [
+        {"id": 1, "image_id": 1, "category_id": 3, "bbox": [0, 0, 10, 8]},
+        {"id": 2, "image_id": 1, "category_id": 3, "bbox": [0, 2, 10, 8]},
+    ]
+    predictions = [
+        {"image_id": 1, "category_id": 3, "bbox": [0, 0, 10, 10], "score": 0.9},
+        {"image_id": 1, "category_id": 3, "bbox": [0, 0, 10, 8], "score": 0.8},
+    ]
+    coco_gt.dataset = {
+        "info": {},
+        "images": images,
+        "categories": categories,
+        "annotations": [
+            {**item, "area": item["bbox"][2] * item["bbox"][3], "iscrowd": 0}
+            for item in annotations
+        ],
+    }
+    coco_gt.createIndex()
+    reference = eval_module.COCOeval(
+        coco_gt, coco_gt.loadRes(predictions), iouType="bbox"
+    )
+    reference.params.imgIds = [1]
+    reference.params.catIds = [3]
+    reference.params.iouThrs = np.asarray([0.75], dtype=np.float64)
+    reference.evaluate()
+    reference.accumulate()
+    precision = reference.eval["precision"][:, :, 0, 0, -1]
+    valid = precision[precision > -1]
+    expected_ap = float(np.mean(valid))
+
+    qca = evaluate_detection_map_coco_style(
+        [
+            {
+                "image_id": "1",
+                "class_id": item["category_id"],
+                "box": [
+                    item["bbox"][0],
+                    item["bbox"][1],
+                    item["bbox"][0] + item["bbox"][2],
+                    item["bbox"][1] + item["bbox"][3],
+                ],
+            }
+            for item in annotations
+        ],
+        [
+            {
+                "image_id": "1",
+                "class_id": item["category_id"],
+                "box": [
+                    item["bbox"][0],
+                    item["bbox"][1],
+                    item["bbox"][0] + item["bbox"][2],
+                    item["bbox"][1] + item["bbox"][3],
+                ],
+                "score": item["score"],
+            }
+            for item in predictions
+        ],
+    )
+    assert qca["map_75"] == pytest.approx(expected_ap, abs=1e-10)
