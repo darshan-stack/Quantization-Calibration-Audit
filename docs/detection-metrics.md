@@ -93,7 +93,11 @@ Detection filtering always uses decoded bbox area.
 
 This is **QCA COCO-style AP/AR**, not a claim of full COCOeval parity.
 An area metric is reported as null when the selected range contains no valid
-ground-truth instances. The evaluator still does not implement all
+ground-truth instances. If the entire dataset contains only ignored/crowd
+ground truths (or no positive ground truths), AP and AR summaries are null and
+the evaluated class count is zero, rather than raising during recall
+aggregation. This follows COCOeval's undefined-summary behavior for a zero
+positive denominator. The evaluator still does not implement all
 image/category accumulation details or every COCOeval edge case.
 
 ## Reference validation
