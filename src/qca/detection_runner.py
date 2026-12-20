@@ -230,6 +230,9 @@ def evaluate_yolov8_onnx_detection(
         iou_threshold=metric_iou_threshold,
         match_policy=match_policy,
     )
+    coco_style_metrics = evaluate_detection_map_coco_style(
+        dataset["ground_truth"], predictions
+    )
     mean_latency = float(np.mean(latencies_ms))
     return {
         "schema_version": "1.0",
@@ -267,7 +270,8 @@ def evaluate_yolov8_onnx_detection(
                     "category_ids_in_model_order": category_ids,
                     "score_threshold": score_threshold, "nms_iou_threshold": nms_iou_threshold,
                     "match_policy": match_policy, "max_detections": max_detections},
-        "metrics": metrics,\n        "coco_style_metrics": coco_style_metrics,
+        "metrics": metrics,
+        "coco_style_metrics": coco_style_metrics,\n        "coco_style_metrics": coco_style_metrics,
         "benchmark": {
             "measurement": "synchronous session.run per image; preprocessing excluded",
             "warmup_runs": warmup_runs, "repeats_per_image": repeats,
@@ -335,6 +339,8 @@ def evaluate_yolov8_onnx_pair(
         "delta": {
             "map_absolute": (int8["metrics"]["mean_average_precision"]
                              - fp32["metrics"]["mean_average_precision"]),
+            "map_50_95_absolute": (int8["coco_style_metrics"]["map_50_95"]
+                                   - fp32["coco_style_metrics"]["map_50_95"]),
             "p95_latency_ms": (int8["benchmark"]["p95_latency_ms"]
                                - fp32["benchmark"]["p95_latency_ms"]),
             "model_size_bytes": (int8["model"]["size_bytes"]
@@ -349,6 +355,6 @@ def evaluate_yolov8_onnx_pair(
                 "A fair comparison requires equivalent model semantics and an "
                 "explicitly verified export contract."
             ),
-            "Single-IoU mAP is not COCO mAP@[.50:.95].",
+            "QCA COCO-style IoU-averaged AP is not full COCOeval parity.",
         ],
     }
