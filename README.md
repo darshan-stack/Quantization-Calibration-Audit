@@ -52,6 +52,7 @@ Every stage is **deterministic and auditable**. The same config, model hash, dat
 - **Reproducible by construction** — hashes, config snapshots, paired sample ordering and environment fingerprints travel with every result.
 - **Statistically honest** — Wilson confidence intervals and exact McNemar tests instead of single-number accuracy claims.
 - **Hardware-aware profiling** — process RSS/VMS, system memory, CPU topology, execution providers and optional ONNX Runtime profiling traces.
+- **Provider-placement evidence** — distinguishes available and session-registered providers from node providers actually observed in optional ONNX Runtime traces; no execution claims are inferred when profiling is disabled.
 - **Regression gates built in** — register a baseline, compare a candidate run, export a CI-ready gate decision.
 - **Bounded PTQ search** — validation-only candidate search that never tunes on the test split.
 - **Debugging tools included** — instrumented FP32/INT8 graph comparison and activation diffing to find where quantization loss starts.
