@@ -27,12 +27,15 @@ Ground-truth and prediction coordinates must use the same image coordinate frame
 ## Metrics
 
 `evaluate_detection_map` performs confidence-ranked, one-to-one matching within
-each image and class. `match_policy="greedy"` (the default) assigns each prediction
-to its highest-IoU unmatched ground-truth box. `match_policy="optimal"` uses
-Hungarian assignment per image to maximize the total number of matched pairs and
-IoU. A prediction is a true positive when its IoU with the matched ground-truth box
-meets the configured threshold. Duplicate matches, wrong-image detections and
-below-threshold detections are false positives.
+each image and class. Predictions are processed in descending confidence order;
+each prediction is assigned to its highest-IoU unmatched ground-truth box if the
+IoU meets the configured threshold. This preserves the confidence-ranked
+precision-recall curve used by average precision. Global Hungarian assignment is
+not supported for AP: it can reassign matches across confidence ranks and produce
+an artificially optimistic precision-recall curve. A prediction is a true
+positive only when it claims an eligible, previously unmatched ground-truth box.
+Duplicate matches, wrong-image detections and below-threshold detections are false
+positives.
 Per-class AP uses interpolated precision sampled at 101 recall levels by default;
 macro mAP averages classes represented in ground truth.
 
