@@ -353,20 +353,14 @@ def evaluate_detection_map_coco_style(
     }
 
     def evaluate_area(area_range: tuple[float, float]) -> dict[str, Any]:
-        valid_class_ids = {
-            int(item["class_id"])
-            for item in ground_truth
-            if not item.get("ignore", False)
-            and not item.get("iscrowd", False)
-            and area_range[0] <= float(
-                item.get(
-                    "area",
-                    (item["box"][2] - item["box"][0])
-                    * (item["box"][3] - item["box"][1]),
-                )
-            ) <= area_range[1]
-        }
-        if not valid_class_ids:
+        validated_truths = _records(ground_truth, predictions=False)
+        has_valid_ground_truth = any(
+            not item["ignore"]
+            and not item["iscrowd"]
+            and area_range[0] <= item["area"] <= area_range[1]
+            for item in validated_truths
+        )
+        if not has_valid_ground_truth:
             return {
                 "map_50": None,
                 "map_75": None,
