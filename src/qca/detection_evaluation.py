@@ -136,7 +136,9 @@ def _match_predictions(
                 )
                 if overlap < iou_threshold:
                     continue
-                if best_index < 0 or overlap > best_iou:
+                # COCOeval's comparison accepts equal IoU, so the later
+                # ground truth in stable COCO order wins an exact tie.
+                if best_index < 0 or overlap >= best_iou:
                     best_iou, best_index = overlap, gt_index
             if best_index >= 0:
                 break
