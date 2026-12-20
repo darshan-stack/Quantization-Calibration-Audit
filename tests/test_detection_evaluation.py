@@ -2,7 +2,7 @@
 
 import pytest
 
-from qca.detection_evaluation import box_iou, evaluate_detection_map
+from qca.detection_evaluation import (\n    box_iou, evaluate_detection_map, evaluate_detection_map_coco_style,\n)
 
 
 def test_box_iou_for_identical_and_disjoint_boxes() -> None:
@@ -97,3 +97,17 @@ def test_invalid_match_policy_is_rejected() -> None:
             [],
             match_policy="optimal",
         )
+
+
+def test_coco_style_map_averages_ten_iou_thresholds():
+    truth = [{"image_id": "a", "class_id": 0, "box": [0, 0, 10, 10]}]
+    predictions = [{
+        "image_id": "a", "class_id": 0, "box": [1, 0, 11, 10], "score": 0.9,
+    }]
+    result = evaluate_detection_map_coco_style(truth, predictions)
+    assert result["iou_thresholds"] == [0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95]
+    assert result["map_50"] == 1.0
+    assert result["map_75"] == 0.0
+    assert result["map_50_95"] == pytest.approx(0.1)
+    assert result["mean_average_precision"] == result["map_50_95"]
+    assert result["compatibility"]["full_cocoeval_parity"] is False
