@@ -192,3 +192,72 @@ def evaluate_detection_map(
             "This is single-IoU-threshold AP, not COCO mAP@[.50:.95].",
         ],
     }
+
+
+COCO_STYLE_IOU_THRESHOLDS = tuple(round(0.50 + 0.05 * index, 2) for index in range(10))
+
+
+def evaluate_detection_map_coco_style(
+    ground_truth: Sequence[Mapping[str, Any]],
+    predictions: Sequence[Mapping[str, Any]],
+    *,
+    recall_points: int = 101,
+) -> dict[str, Any]:
+    """Compute QCA's COCO-style IoU-averaged AP over thresholds .50:.05:.95.
+
+    This intentionally reuses QCA's decoded-box, confidence-ranked evaluator.
+    It is not a claim of full pycocotools COCOeval parity: area ranges, crowd/
+    ignore handling, and COCO's category/image/maxDet accumulation semantics
+    are outside this metric contract.
+    """
+    per_threshold = {
+        f"{threshold:.2f}": evaluate_detection_map(
+            ground_truth, predictions, iou_threshold=threshold,
+            recall_points=recall_points,
+        )
+        for threshold in COCO_STYLE_IOU_THRESHOLDS
+    }
+    map_50 = per_threshold["0.50"]["mean_average_precision"]
+    map_75 = per_threshold["0.75"]["mean_average_precision"]
+    map_50_95 = sum(
+        result["mean_average_precision"] for result in per_threshold.values()
+    ) / len(per_threshold)
+    class_ids = sorted(per_threshold["0.50"]["per_class"], key=int)
+    per_class = {
+        class_id: {
+            "average_precision_50": per_threshold["0.50"]["per_class"][class_id][
+                "average_precision"
+            ],
+            "average_precision_75": per_threshold["0.75"]["per_class"][class_id][
+                "average_precision"
+            ],
+            "average_precision_50_95": sum(
+                result["per_class"][class_id]["average_precision"]
+                for result in per_threshold.values()
+            ) / len(per_threshold),
+            "ground_truth_count": per_threshold["0.50"]["per_class"][class_id][
+                "ground_truth_count"
+            ],
+        }
+        for class_id in class_ids
+    }
+    return {
+        "metric": "QCA_COCO_STYLE_mAP@[.50:.95]",
+        "iou_thresholds": list(COCO_STYLE_IOU_THRESHOLDS),
+        "recall_points": recall_points,
+        "map_50": map_50,
+        "map_75": map_75,
+        "map_50_95": map_50_95,
+        "mean_average_precision": map_50_95,
+        "evaluated_class_count": len(class_ids),
+        "per_class": per_class,
+        "per_iou_threshold": per_threshold,
+        "compatibility": {
+            "full_cocoeval_parity": False,
+            "excluded_semantics": [
+                "COCO area-range metrics",
+                "crowd and ignore annotation matching",
+                "COCOeval image/category/maxDets accumulation semantics",
+            ],
+        },
+    }
