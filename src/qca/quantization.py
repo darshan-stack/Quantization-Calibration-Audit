@@ -99,7 +99,11 @@ def _verify_prepared_model_equivalence(
             }
 
     if not samples:
-        return {"status": "failed", "reason": "No calibration samples available", "samples_tested": 0}
+        return {
+            "status": "failed",
+            "reason": "No calibration samples available",
+            "samples_tested": 0,
+        }
 
     try:
         source = ort.InferenceSession(str(source_model), providers=[provider])
