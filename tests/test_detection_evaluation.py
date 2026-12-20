@@ -192,3 +192,22 @@ def test_ignored_ground_truth_is_not_a_positive_class():
     }]
     with pytest.raises(ValueError, match="non-ignored ground-truth"):
         evaluate_detection_map(truth, [])
+
+
+
+def test_regular_ground_truth_takes_precedence_over_higher_iou_ignored_box():
+    truth = [
+        {"image_id": "a", "class_id": 0, "box": [0, 0, 10, 10]},
+        {
+            "image_id": "a", "class_id": 0, "box": [0, 0, 11, 10],
+            "ignore": True,
+        },
+    ]
+    predictions = [
+        {"image_id": "a", "class_id": 0, "box": [0, 0, 11, 10], "score": 0.9}
+    ]
+    result = evaluate_detection_map(truth, predictions)
+    metrics = result["per_class"]["0"]
+    assert metrics["true_positives"] == 1
+    assert metrics["ignored_detections"] == 0
+    assert metrics["ground_truth_count"] == 1
