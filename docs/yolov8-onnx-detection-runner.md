@@ -13,8 +13,10 @@ class-aware NMS and reports single-threshold AP, QCA COCO-style IoU-averaged AP,
 - Raw YOLOv8 output contains cxcywh coordinates in resized model-input pixels
   followed by post-sigmoid class scores in [0, 1]. There is no objectness channel.
 - Model class order is supplied as COCO category IDs using --category-ids.
-- Images are stretched directly to the configured input width/height. Letterbox
-  preprocessing is not supported by this runner.
+- Image resize policy is explicit: `stretch` (default, backward-compatible) or
+  centered `letterbox`. Letterbox uses aspect-ratio-preserving resize, fills
+  unused pixels with RGB 114 by default, and records the padding/scale transform
+  used to map predictions back to original image coordinates.
 - The selected ONNX Runtime execution provider must be installed and active.
 
 This does not infer export semantics from names or dimensions. Verify the exact
@@ -61,7 +63,8 @@ the model's class channels. --layout is the detector output layout, while
 match any fixed spatial dimensions declared by the model.
 
 The report includes model and annotation SHA-256 hashes, per-image hashes,
-runtime/provider metadata, the complete preprocessing/decoder contract,
+runtime/provider metadata, the complete preprocessing/decoder contract (including
+resize mode, letterbox padding value and alignment in its fingerprint),
 single-IoU mAP, QCA COCO-style `map_50`, `map_75`, and `map_50_95`, and
 P50/P95/P99 session-call latency. The multi-IoU metric is not full COCOeval parity. FP32 and INT8 are evaluated
 separately using the same image set and configuration. The runner does not
@@ -82,7 +85,10 @@ quantize either model.
 - The requested provider is reported with the active provider list. This is not
   a per-node provider assignment trace, GPU utilization measurement, power
   measurement or real-time guarantee.
-- Paired deltas are meaningful only when the two artifacts implement equivalent
+- Letterbox scale factors are computed from the actual rounded resized dimensions;
+  left/top padding is inverted before clipping boxes to the original image. This
+  preserves the exact transform even when integer resize rounding makes horizontal
+  and vertical scales differ slightly.\n- Paired deltas are meaningful only when the two artifacts implement equivalent
   detector semantics and use a verified matching class/preprocessing contract.
 
 The runner is a first evaluation vertical, not yet integrated into the web
