@@ -172,7 +172,10 @@ def load_coco_detection_dataset(
         "ground_truth": ground_truth,
         "limitations": [
             "Only COCO bounding-box annotations are consumed; segmentation is ignored.",
-            "Crowd and ignore flags are retained for bbox evaluation; segmentation is not interpreted.",
+            (
+                "Crowd and ignore flags are retained for bbox evaluation; "
+                "segmentation is not interpreted."
+            ),
             "Dataset validation does not verify detector class semantics or preprocessing.",
         ],
     }
