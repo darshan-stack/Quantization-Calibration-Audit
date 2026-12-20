@@ -449,7 +449,7 @@ def test_runtime_comparison_handles_missing_or_unprofiled_traces():
     assert incomplete["providers_added_after_quantization"] is None
     assert incomplete["cpu_fallback"]["delta_node_events"] is None
     assert incomplete["cpu_fallback"]["increased_after_quantization"] is None
-    assert incomplete["cpu_fallback"]["assessment"] == "incomplete"
+    assert incomplete["cpu_fallback"]["assessment"] == "not_applicable"
 
 
 def test_runtime_comparison_does_not_divide_by_zero_latency():
