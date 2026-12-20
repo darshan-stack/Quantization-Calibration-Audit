@@ -275,7 +275,6 @@ def evaluate_yolov8_onnx_detection(
                     "match_policy": match_policy, "max_detections": max_detections},
         "metrics": metrics,
         "coco_style_metrics": coco_style_metrics,
-        "coco_style_metrics": coco_style_metrics,
         "benchmark": {
             "measurement": "synchronous session.run per image; preprocessing excluded",
             "warmup_runs": warmup_runs, "repeats_per_image": repeats,
