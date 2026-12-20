@@ -63,13 +63,15 @@ def _summarize_runtime_profile(profile_path: str | Path) -> dict[str, Any]:
         if not isinstance(provider, str) or not provider:
             continue
 
-        op_name = args.get("op_name")
-        has_operator = isinstance(op_name, str) and bool(op_name)
+        raw_op_name = args.get("op_name")
+        operator_name = (
+            raw_op_name if isinstance(raw_op_name, str) and raw_op_name else None
+        )
         node_event_count += 1
         provider_nodes[provider] = provider_nodes.get(provider, 0) + 1
-        if has_operator:
-            operator_nodes[op_name] = operator_nodes.get(op_name, 0) + 1
-            key = (provider, op_name)
+        if operator_name is not None:
+            operator_nodes[operator_name] = operator_nodes.get(operator_name, 0) + 1
+            key = (provider, operator_name)
             provider_operator_nodes[key] = provider_operator_nodes.get(key, 0) + 1
 
         duration = event.get("dur")
@@ -84,9 +86,11 @@ def _summarize_runtime_profile(profile_path: str | Path) -> dict[str, Any]:
         duration_us = float(duration)
         duration_event_count += 1
         provider_duration_us[provider] = provider_duration_us.get(provider, 0.0) + duration_us
-        if has_operator:
-            operator_duration_us[op_name] = operator_duration_us.get(op_name, 0.0) + duration_us
-            key = (provider, op_name)
+        if operator_name is not None:
+            operator_duration_us[operator_name] = (
+                operator_duration_us.get(operator_name, 0.0) + duration_us
+            )
+            key = (provider, operator_name)
             provider_operator_duration_us[key] = (
                 provider_operator_duration_us.get(key, 0.0) + duration_us
             )
@@ -95,7 +99,7 @@ def _summarize_runtime_profile(profile_path: str | Path) -> dict[str, Any]:
             {
                 "event_index": event_index,
                 "provider": provider,
-                "op_name": op_name if has_operator else None,
+                "op_name": operator_name,
                 "node_name": args.get("node_name") or event.get("name"),
                 "duration_ms": duration_us / 1000.0,
             }
