@@ -763,14 +763,14 @@ def compare_runtime_profiles(
     latency_comparison: dict[str, Any] = {}
     percentiles = (("mean", "mean_ms"), ("p50", "p50_ms"), ("p95", "p95_ms"), ("p99", "p99_ms"))
     for percentile, key in percentiles:
-        before = latency_value(fp32_latency, key)
-        after = latency_value(int8_latency, key)
+        fp32_value = latency_value(fp32_latency, key)
+        int8_value = latency_value(int8_latency, key)
         latency_comparison[percentile] = {
-            "fp32_ms": before,
-            "int8_ms": after,
+            "fp32_ms": fp32_value,
+            "int8_ms": int8_value,
             "change_percent": (
-                (after - before) / before * 100.0
-                if before is not None and after is not None and before > 0
+                (int8_value - fp32_value) / fp32_value * 100.0
+                if fp32_value is not None and int8_value is not None and fp32_value > 0
                 else None
             ),
         }
