@@ -384,7 +384,7 @@ CI runs on every push and pull request: **tests** on Python 3.11 and 3.12, **lin
 
 QCA is intentionally honest about what it can and cannot prove:
 
-- **Classification is the primary supported task.** Detection is supported for YOLOv8 raw ONNX outputs with `greedy` or `optimal` one-to-one matching and single-IoU AP. Segmentation metrics accept decoded masks or polygons; model-specific segmentation decoding is not implemented.
+- **Classification is the primary supported task.** Detection is supported for the declared YOLOv8 raw ONNX contract with confidence-ranked greedy matching, single-threshold AP and QCA COCO-style multi-IoU AP (not full COCOeval parity). Segmentation metrics accept decoded masks or polygons; model-specific segmentation decoding is not implemented.
 - **Latency is environment-specific.** Numbers reflect the host, provider, thread settings and model used. Do not compare latency across different hardware or runtime versions; compare only against a baseline captured in the same environment.
 - **No fabricated power or accelerator-memory claims.** Runtime profiling reports process/host memory and CPU topology. Accelerator power and device memory are reported only when actually measured through NVML (`qca[accelerator]`) on a CUDA-class provider; otherwise the status is `not_applicable` or `unavailable`.
 - **Confidence intervals depend on sample size.** Wilson intervals widen for small slices; always read the interval and the slice sample count together.

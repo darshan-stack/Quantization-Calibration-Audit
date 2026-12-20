@@ -1,0 +1,144 @@
+"""Reference parity tests against pycocotools for the supported bbox subset."""
+
+import numpy as np
+import pytest
+
+from qca.detection_evaluation import (
+    COCO_STYLE_IOU_THRESHOLDS,
+    evaluate_detection_map_coco_style,
+)
+
+
+def test_qca_coco_style_ap_matches_pycocotools_on_supported_subset() -> None:
+    coco_module = pytest.importorskip("pycocotools.coco")
+    eval_module = pytest.importorskip("pycocotools.cocoeval")
+    coco_gt = coco_module.COCO()
+
+    images = [
+        {"id": 1, "file_name": "one.jpg", "width": 64, "height": 64},
+        {"id": 2, "file_name": "two.jpg", "width": 64, "height": 64},
+        {"id": 3, "file_name": "three.jpg", "width": 64, "height": 64},
+    ]
+    categories = [
+        {"id": 3, "name": "robot"},
+        {"id": 8, "name": "person"},
+        {"id": 11, "name": "cone"},
+    ]
+    annotations = [
+        {"id": 1, "image_id": 1, "category_id": 3, "bbox": [0, 0, 10, 10]},
+        {"id": 2, "image_id": 1, "category_id": 3, "bbox": [20, 20, 10, 10]},
+        {"id": 3, "image_id": 2, "category_id": 3, "bbox": [0, 0, 10, 10]},
+        {"id": 4, "image_id": 2, "category_id": 8, "bbox": [30, 30, 8, 8]},
+        {"id": 5, "image_id": 3, "category_id": 11, "bbox": [5, 5, 12, 12]},
+    ]
+    predictions = [
+        {
+            "image_id": 3,
+            "category_id": 3,
+            "bbox": [40, 40, 8, 8],
+            "score": 0.98,
+        },
+        {
+            "image_id": 1,
+            "category_id": 3,
+            "bbox": [0, 0, 10, 10],
+            "score": 0.95,
+        },
+        {
+            "image_id": 2,
+            "category_id": 8,
+            "bbox": [30, 30, 8, 8],
+            "score": 0.92,
+        },
+        {
+            "image_id": 2,
+            "category_id": 3,
+            "bbox": [0, 0, 10, 10],
+            "score": 0.89,
+        },
+        {
+            "image_id": 1,
+            "category_id": 3,
+            "bbox": [0, 0, 10, 10],
+            "score": 0.83,
+        },
+        {
+            "image_id": 1,
+            "category_id": 3,
+            "bbox": [20, 20, 10, 10],
+            "score": 0.78,
+        },
+        {
+            "image_id": 2,
+            "category_id": 3,
+            "bbox": [40, 0, 8, 8],
+            "score": 0.50,
+        },
+    ]
+
+    coco_gt.dataset = {
+        "info": {},
+        "images": images,
+        "categories": categories,
+        "annotations": [
+            {
+                **annotation,
+                "area": annotation["bbox"][2] * annotation["bbox"][3],
+                "iscrowd": 0,
+            }
+            for annotation in annotations
+        ],
+    }
+    coco_gt.createIndex()
+    coco_dt = coco_gt.loadRes(predictions)
+
+    reference = eval_module.COCOeval(coco_gt, coco_dt, iouType="bbox")
+    reference.params.imgIds = [image["id"] for image in images]
+    reference.params.catIds = [category["id"] for category in categories]
+    reference.params.iouThrs = np.asarray(COCO_STYLE_IOU_THRESHOLDS, dtype=np.float64)
+    # The fixture stays below the COCOeval per-image maxDets=100 cap.
+    reference.evaluate()
+    reference.accumulate()
+
+    precision = reference.eval["precision"]
+    reference_per_class: dict[int, float] = {}
+    for category_index, category in enumerate(categories):
+        values = precision[:, :, category_index, 0, -1]
+        valid = values[values > -1]
+        reference_per_class[category["id"]] = float(np.mean(valid))
+
+    qca_ground_truth = [
+        {
+            "image_id": str(item["image_id"]),
+            "class_id": item["category_id"],
+            "box": [
+                item["bbox"][0],
+                item["bbox"][1],
+                item["bbox"][0] + item["bbox"][2],
+                item["bbox"][1] + item["bbox"][3],
+            ],
+        }
+        for item in annotations
+    ]
+    qca_predictions = [
+        {
+            "image_id": str(item["image_id"]),
+            "class_id": item["category_id"],
+            "box": [
+                item["bbox"][0],
+                item["bbox"][1],
+                item["bbox"][0] + item["bbox"][2],
+                item["bbox"][1] + item["bbox"][3],
+            ],
+            "score": item["score"],
+        }
+        for item in predictions
+    ]
+    qca = evaluate_detection_map_coco_style(qca_ground_truth, qca_predictions)
+
+    for category_id, expected_ap in reference_per_class.items():
+        actual_ap = qca["per_class"][str(category_id)]["average_precision_50_95"]
+        assert actual_ap == pytest.approx(expected_ap, abs=1e-10)
+
+    expected_map = float(np.mean(list(reference_per_class.values())))
+    assert qca["map_50_95"] == pytest.approx(expected_map, abs=1e-10)

@@ -15,6 +15,7 @@ dependencies = ["pydantic>=2.7,<3", "PyYAML>=6.0", "numpy>=1.26", "psutil>=5.9"]
 onnx = ["onnx>=1.16", "onnxruntime>=1.18", "Pillow>=13.0.0"]
 api = ["fastapi>=0.115", "uvicorn[standard]>=0.30", "python-multipart>=0.0.9"]
 dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.5", "mypy>=1.10", "httpx2"]
+detection-test = ["pycocotools>=2.0.8"]
 accelerator = ["pynvml>=11.5"]
 
 [project.scripts]
