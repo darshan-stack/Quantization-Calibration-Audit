@@ -4,7 +4,11 @@ import numpy as np
 import pytest
 
 from qca.config import AuditConfig
-from qca.quantization import quantize_onnx_model, validate_quantization_opset
+from qca.quantization import (
+    _verify_prepared_model_equivalence,
+    quantize_onnx_model,
+    validate_quantization_opset,
+)
 
 onnx = pytest.importorskip("onnx")
 helper = onnx.helper
@@ -20,6 +24,9 @@ class _OneSampleReader:
             return None
         self._done = True
         return {"images": np.ones((1, 1, 4, 4), dtype=np.float32)}
+
+    def rewind(self) -> None:
+        self._done = False
 
     def summary(self):
         return {"sample_count": 1, "sample_ids": ["ones"]}
@@ -60,6 +67,51 @@ def test_quantization_folds_batch_normalization_before_qdq(tmp_path):
     assert info["graph_preprocessing"]["status"] == "applied"
     quantized = onnx.load(str(destination))
     assert not any(node.op_type == "BatchNormalization" for node in quantized.graph.node)
+
+
+
+def test_prepared_graph_equivalence_uses_and_rewinds_calibration_samples(tmp_path):
+    source = tmp_path / "source.onnx"
+    _write_conv_bn_model(source)
+    reader = _OneSampleReader()
+
+    result = _verify_prepared_model_equivalence(source, source, reader)
+
+    assert result["status"] == "passed"
+    assert result["samples_tested"] == 1
+    assert result["mismatched_pairs"] == 0
+    # The PTQ reader must still provide its complete deterministic stream.
+    assert reader.get_next() is not None
+    assert reader.get_next() is None
+
+
+def test_prepared_graph_equivalence_rejects_changed_outputs(tmp_path):
+    source = tmp_path / "source.onnx"
+    prepared = tmp_path / "prepared.onnx"
+    _write_conv_bn_model(source)
+    model = onnx.load(str(source))
+    bias = next(item for item in model.graph.initializer if item.name == "bias")
+    bias.CopyFrom(onnx.numpy_helper.from_array(np.array([5.0], dtype=np.float32), "bias"))
+    onnx.save(model, prepared)
+
+    result = _verify_prepared_model_equivalence(source, prepared, _OneSampleReader())
+
+    assert result["status"] == "failed"
+    assert result["mismatched_pairs"] > 0
+
+
+def test_non_rewindable_reader_skips_preprocessing_verification(tmp_path):
+    source = tmp_path / "source.onnx"
+    _write_conv_bn_model(source)
+
+    class NonRewindableReader:
+        def get_next(self):
+            return {"images": np.ones((1, 1, 4, 4), dtype=np.float32)}
+
+    result = _verify_prepared_model_equivalence(source, source, NonRewindableReader())
+
+    assert result["status"] == "skipped"
+    assert "not rewindable" in result["reason"]
 
 
 def _write_model(path, opset):
