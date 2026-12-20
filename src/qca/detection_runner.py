@@ -297,7 +297,7 @@ def evaluate_yolov8_onnx_detection(
                 "Images are stretched to the model input size; letterbox preprocessing "
                 "is not implemented."
             ),
-            "Only single-IoU mAP is reported; this is not COCO mAP@[.50:.95].",
+            "QCA COCO-style IoU-averaged AP is reported; it is not full COCOeval parity.",
             (
                 "Latency excludes image decoding and preprocessing; throughput is "
                 "single-stream session.run throughput."
