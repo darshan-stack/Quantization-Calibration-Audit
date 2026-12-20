@@ -375,6 +375,12 @@ def test_qca_area_range_ap_matches_pycocotools() -> None:
         assert qca["per_area"][label]["map_50_95"] == pytest.approx(
             expected, abs=1e-10
         )
+        recall_values = reference.eval["recall"][:, 0, area_index, -1]
+        valid_recall = recall_values[recall_values > -1]
+        expected_recall = float(np.mean(valid_recall))
+        assert qca["per_area"][label]["average_recall_100"] == pytest.approx(
+            expected_recall, abs=1e-10
+        )
 
 
 def test_qca_max_dets_average_recall_matches_pycocotools() -> None:
