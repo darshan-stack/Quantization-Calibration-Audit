@@ -11,7 +11,7 @@ import threading
 import uuid
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Annotated, Any, Literal
 
@@ -70,7 +70,7 @@ class JobSnapshot(BaseModel):
 
 class JobRecord:
     def __init__(self, job_id: str, directory: Path):
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         self.snapshot = JobSnapshot(
             job_id=job_id,
             state="queued",
@@ -84,7 +84,7 @@ class JobRecord:
         self.condition = threading.Condition()
 
     def emit(self, state: str, progress: int, message: str, **extra: Any) -> None:
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         event = {
             "job_id": self.snapshot.job_id,
             "state": state,
