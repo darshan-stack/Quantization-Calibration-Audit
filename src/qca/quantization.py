@@ -76,6 +76,7 @@ def _verify_prepared_model_equivalence(
         }
 
     samples: list[dict[str, np.ndarray]] = []
+    read_error: str | None = None
     try:
         for _ in range(sample_count):
             item = reader.get_next()
@@ -83,20 +84,23 @@ def _verify_prepared_model_equivalence(
                 break
             samples.append({name: np.asarray(value).copy() for name, value in item.items()})
     except Exception as exc:
+        read_error = f"{type(exc).__name__}: {exc}"
+
+    try:
+        rewind()
+    except Exception as exc:
         return {
             "status": "error",
-            "reason": f"Could not read verification samples: {type(exc).__name__}: {exc}",
+            "reason": f"Could not rewind calibration reader: {type(exc).__name__}: {exc}",
             "samples_tested": len(samples),
         }
-    finally:
-        try:
-            rewind()
-        except Exception as exc:
-            return {
-                "status": "error",
-                "reason": f"Could not rewind calibration reader: {type(exc).__name__}: {exc}",
-                "samples_tested": len(samples),
-            }
+
+    if read_error is not None:
+        return {
+            "status": "error",
+            "reason": f"Could not read verification samples: {read_error}",
+            "samples_tested": len(samples),
+        }
 
     if not samples:
         return {
