@@ -19,7 +19,7 @@ When enabled, QCA writes separate profile traces under the run directory:
 The JSON report records a compact summary under
 `diagnostics.runtime_profiling`: node-event count, observed execution-provider
 node counts, operator node counts, and aggregated provider node-event duration.
-The raw traces are retained for deeper investigation.
+The raw traces are retained for deeper investigation. The report also includes\n`diagnostics.runtime_intelligence`, which compares FP32 and INT8 provider node-event\ncounts, provider additions/removals, CPU node-event deltas, and provider/operator\ntrace-duration deltas when both traces are available. It separately records FP32/INT8\nmodel-only `session.run` mean and percentile latency changes.
 
 ## How to interpret it
 
