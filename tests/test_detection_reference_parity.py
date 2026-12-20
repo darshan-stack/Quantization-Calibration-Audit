@@ -573,7 +573,7 @@ def test_qca_equal_iou_ground_truth_tie_matches_cocoeval() -> None:
     )
     assert qca["map_75"] == pytest.approx(expected_ap, abs=1e-10)
 
-def test_qca_area_range_ignores_out_of_range_detection_even_when_matched() -> None:
+def test_qca_area_range_keeps_out_of_range_detection_when_matched() -> None:
     coco_module = pytest.importorskip("pycocotools.coco")
     eval_module = pytest.importorskip("pycocotools.cocoeval")
     coco_gt = coco_module.COCO()
@@ -620,13 +620,16 @@ def test_qca_area_range_ignores_out_of_range_detection_even_when_matched() -> No
             }
         ],
     )
-    # The small-range AP must be zero: the only detection is ignored.
+    # COCOeval ignores out-of-range detections only when unmatched. This
+    # detection matches the in-range GT at IoU 0.8 and remains a true positive.
     assert qca["per_area"]["small"]["map_50_95"] == pytest.approx(
         expected_ap, abs=1e-10
     )
-    assert qca["per_area"]["small"]["per_iou_threshold"]["0.50"]["per_class"]["3"][
-        "ignored_detections"
-    ] == 1
+    class_metrics = qca["per_area"]["small"]["per_iou_threshold"]["0.50"][
+        "per_class"
+    ]["3"]
+    assert class_metrics["true_positives"] == 1
+    assert class_metrics["ignored_detections"] == 0
 
 
 def test_qca_explicit_ignore_and_crowd_share_stable_ignore_order() -> None:
