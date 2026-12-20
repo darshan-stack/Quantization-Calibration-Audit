@@ -3,7 +3,7 @@
 QCA now includes a bounded end-to-end inference path for one explicitly declared
 YOLOv8 raw detection export. It runs supplied FP32 and INT8 ONNX artifacts on
 the same COCO bounding-box image set, decodes the declared raw output, applies
-class-aware NMS and reports single-threshold AP plus session-call latency.
+class-aware NMS and reports single-threshold AP, QCA COCO-style IoU-averaged AP, and session-call latency.
 
 ## Supported contract
 
