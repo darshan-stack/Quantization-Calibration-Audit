@@ -96,7 +96,6 @@ def test_paired_evaluation_uses_same_protocol(tmp_path, monkeypatch):
     assert all(result["protocol"].values())
     assert result["delta"]["map_absolute"] == 0.0
     assert result["delta"]["map_50_95_absolute"] == 0.0
-    assert result["delta"]["map_50_95_absolute"] == 0.0
     assert np.isfinite(result["delta"]["p95_latency_ms"])
 
 
