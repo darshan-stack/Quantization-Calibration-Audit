@@ -130,7 +130,7 @@ def test_preserves_coco_annotation_area_instead_of_recomputing_bbox_area(tmp_pat
     assert result["ground_truth"][0]["area"] == 1400.5
 
 
-@pytest.mark.parametrize("area", [-1, float("nan"), float("inf"), "invalid"])
+@pytest.mark.parametrize("area", [-1, float("nan"), float("inf"), "100", True])
 def test_rejects_invalid_annotation_area(tmp_path, area):
     annotation = {
         "id": 1, "image_id": 7, "category_id": 3,
