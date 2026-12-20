@@ -37,11 +37,16 @@ below-threshold detections are false positives.
 Ground-truth records may include COCO `area` plus boolean `iscrowd` and
 `ignore` flags.
 Ignored/crowd annotations do not contribute to the positive ground-truth
-denominator. A detection matched to an ignored annotation is excluded from both
-true- and false-positive counts. Crowd matching follows COCO bbox semantics:
-intersection divided by detection area, and multiple detections may match the
-same crowd region. Ordinary non-ignored ground truths take precedence over
-ignored/crowd regions when a detection overlaps both. The explicit `ignore`
+denominator. Matching prioritizes ordinary ground truths, then processes ignored
+and crowd ground truths in their original relative order (the same stable
+ignore-flag ordering used by COCOeval). A detection matched to an ignored
+annotation is excluded from both true- and false-positive counts. Crowd matching
+follows COCO bbox semantics: intersection divided by detection area, and
+multiple detections may match the same crowd region. Ordinary non-ignored
+ground truths take precedence over ignored/crowd regions when a detection
+overlaps both. For area-specific metrics, an out-of-range detection is ignored
+only when it remains unmatched; a match to an in-range ground truth remains
+valid, matching COCOeval's accumulation rules. The explicit `ignore`
 flag is a QCA extension; pycocotools' bbox preparation derives its ignore flag
 from `iscrowd`, so explicit-ignore behavior is unit-tested separately rather
 than included in the COCOeval parity claim.
@@ -59,7 +64,10 @@ results. The metric core applies COCOeval's default `maxDets=100` cap
 independently for each image/category after confidence ranking. Equal-score
 detections preserve input order within an image, while image IDs are ordered
 numerically when possible for cross-image accumulation, matching COCOeval's
-stable sorting behavior for standard integer COCO image IDs. The cap is
+stable sorting behavior for standard integer COCO image IDs. When a detection
+has equal IoU with multiple ground-truth boxes in the same ignore-priority
+group, the later ground-truth box in input order wins, matching COCOeval's
+tie comparison. The cap is
 configurable through `max_detections_per_image_category`; the COCO-style API
 defaults it to 100. It also reports COCO average-recall summaries `AR@1`,
 `AR@10`, and `AR@100`, averaged over the ten IoU thresholds and valid classes.
@@ -88,7 +96,10 @@ small/medium/large area-range evaluation, deterministic confidence ordering,
 the default per-image/category cap of 100, and AR summaries at maxDets 1, 10,
 and 100. A crowd fixture includes detections contained within crowd regions
 whose ordinary IoU would be below threshold, validating COCO's crowd overlap
-denominator and ignored-detection handling. Explicit QCA `ignore` flags have
+denominator and ignored-detection handling. An area-range fixture verifies that
+an out-of-range detection remains a true positive when it matches an in-range
+ground truth. A separate QCA-extension unit test verifies stable ordering
+between explicit-ignore and crowd annotations. Explicit QCA `ignore` flags have
 separate unit coverage because their bbox behavior is not equivalent to the
 pycocotools `COCOeval` preparation path. These tests do not imply parity for
 excluded COCOeval features or arbitrary datasets.
