@@ -164,7 +164,6 @@ def test_thread_counts_must_be_non_negative(tmp_path):
         )
 
 
-
 def test_provider_registration_is_not_reported_as_execution_evidence():
     evidence = evaluation._provider_execution_evidence(
         "CUDAExecutionProvider",
