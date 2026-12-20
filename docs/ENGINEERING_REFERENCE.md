@@ -49,7 +49,7 @@ QCA additionally summarizes node-event provider labels, including the requested
 provider's event share and other observed providers. Without a trace, placement is
 explicitly marked `not_profiled`. Trace counts are event counts, not unique graph
 nodes or accelerator-utilization measurements. CPU fallback registration and
-observed CPU node events are kept as separate facts.
+observed CPU node events are kept as separate facts. Profile summaries also group node-event counts and accumulated durations by operator and provider, and retain the 20 slowest duration-bearing node events. These are trace-event durations, not isolated kernel timings; overlapping events can make their sum exceed wall-clock latency.
 
 ## 3. QCA target architecture
 
