@@ -334,12 +334,14 @@ def evaluate_detection_map_coco_style(
     recall_points: int = 101,
     max_detections_per_image_category: int = 100,
 ) -> dict[str, Any]:
-    """Compute COCO-style bbox AP over IoU thresholds and area ranges.
+    """Compute COCO-style bbox AP and COCO AR summaries over IoU/area ranges.
 
     Ground-truth area uses COCO annotation area when supplied; otherwise QCA
     falls back to bbox area for backward-compatible bbox-only records.
     Detection area is always the decoded bbox area. Range endpoints are
-    inclusive, matching COCOeval's outside-range comparisons.
+    inclusive, matching COCOeval's outside-range comparisons. AR@1, AR@10
+    and AR@100 are averaged over IoU thresholds and valid classes; area-specific
+    AR values use maxDets=100, matching the standard COCO summary layout.
     """
     if (
         isinstance(max_detections_per_image_category, bool)
@@ -367,6 +369,8 @@ def evaluate_detection_map_coco_style(
                 "map_50": None,
                 "map_75": None,
                 "map_50_95": None,
+                "average_recall": None,
+                "per_class_average_recall": {},
                 "evaluated_class_count": 0,
                 "per_class": {},
                 "per_iou_threshold": {},
@@ -406,10 +410,20 @@ def evaluate_detection_map_coco_style(
             }
             for class_id in class_ids
         }
+        per_class_average_recall = {
+            class_id: sum(
+                result["per_class"][class_id]["final_recall"]
+                for result in per_threshold.values()
+            ) / len(per_threshold)
+            for class_id in class_ids
+        }
         return {
             "map_50": map_50,
             "map_75": map_75,
             "map_50_95": map_50_95,
+            "average_recall": sum(per_class_average_recall.values())
+            / len(per_class_average_recall),
+            "per_class_average_recall": per_class_average_recall,
             "evaluated_class_count": len(class_ids),
             "per_class": per_class,
             "per_iou_threshold": per_threshold,
@@ -419,6 +433,58 @@ def evaluate_detection_map_coco_style(
         label: evaluate_area(bounds) for label, bounds in area_ranges.items()
     }
     all_area = per_area["all"]
+
+    def evaluate_recall_at_limit(limit: int) -> dict[str, Any]:
+        per_threshold = {
+            f"{threshold:.2f}": evaluate_detection_map(
+                ground_truth,
+                predictions,
+                iou_threshold=threshold,
+                recall_points=recall_points,
+                max_detections_per_image_category=limit,
+                area_range=area_ranges["all"],
+            )
+            for threshold in COCO_STYLE_IOU_THRESHOLDS
+        }
+        class_ids = sorted(per_threshold["0.50"]["per_class"], key=int)
+        per_class = {
+            class_id: sum(
+                result["per_class"][class_id]["final_recall"]
+                for result in per_threshold.values()
+            ) / len(per_threshold)
+            for class_id in class_ids
+        }
+        return {
+            "max_detections": limit,
+            "average_recall": sum(per_class.values()) / len(per_class),
+            "evaluated_class_count": len(class_ids),
+            "per_class": per_class,
+            "per_iou_threshold": {
+                threshold: {
+                    class_id: result["per_class"][class_id]["final_recall"]
+                    for class_id in class_ids
+                }
+                for threshold, result in per_threshold.items()
+            },
+        }
+
+    recall_summaries = {
+        "1": evaluate_recall_at_limit(1),
+        "10": evaluate_recall_at_limit(10),
+        "100": {
+            "max_detections": 100,
+            "average_recall": all_area["average_recall"],
+            "evaluated_class_count": all_area["evaluated_class_count"],
+            "per_class": all_area["per_class_average_recall"],
+            "per_iou_threshold": {
+                threshold: {
+                    class_id: result["per_class"][class_id]["final_recall"]
+                    for class_id in result["per_class"]
+                }
+                for threshold, result in all_area["per_iou_threshold"].items()
+            },
+        },
+    }
     return {
         "metric": "QCA_COCO_STYLE_mAP@[.50:.95]",
         "iou_thresholds": list(COCO_STYLE_IOU_THRESHOLDS),
@@ -431,6 +497,13 @@ def evaluate_detection_map_coco_style(
         "map_small": per_area["small"]["map_50_95"],
         "map_medium": per_area["medium"]["map_50_95"],
         "map_large": per_area["large"]["map_50_95"],
+        "average_recall_1": recall_summaries["1"]["average_recall"],
+        "average_recall_10": recall_summaries["10"]["average_recall"],
+        "average_recall_100": recall_summaries["100"]["average_recall"],
+        "average_recall_small": per_area["small"]["average_recall"],
+        "average_recall_medium": per_area["medium"]["average_recall"],
+        "average_recall_large": per_area["large"]["average_recall"],
+        "recall_summaries": recall_summaries,
         "evaluated_class_count": all_area["evaluated_class_count"],
         "per_class": all_area["per_class"],
         "per_area": per_area,
@@ -438,7 +511,6 @@ def evaluate_detection_map_coco_style(
         "compatibility": {
             "full_cocoeval_parity": False,
             "excluded_semantics": [
-                "COCOeval maxDets=1/10 summaries",
                 "complete COCOeval image/category accumulation details",
             ],
         },
