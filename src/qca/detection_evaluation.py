@@ -289,7 +289,7 @@ def evaluate_detection_map_coco_style(
             "excluded_semantics": [
                 "COCO area-range metrics",
                 "crowd and ignore annotation matching",
-                "COCOeval image/category/maxDets accumulation semantics",
+                "COCOeval image/category accumulation and maxDets=1/10 summaries",
             ],
         },
     }
