@@ -97,6 +97,7 @@ def evaluate_detection_map(
     iou_threshold: float = 0.5,
     recall_points: int = 101,
     match_policy: str = "greedy",
+    max_detections_per_image_category: int | None = None,
 ) -> dict[str, Any]:
     """Compute class-wise interpolated AP and macro mAP for decoded detections.
 
@@ -106,12 +107,20 @@ def evaluate_detection_map(
     assigned to its highest-IoU unmatched ground truth in the same image/class.
     Global assignment is intentionally unsupported because it can reassign
     matches across confidence ranks and distort the precision-recall curve.
-    Classes without ground truth are excluded.
+    Classes without ground truth are excluded. When configured, the
+    highest-scoring detections are retained independently for each image/class,
+    matching COCOeval's per-image, per-category maxDets cap.
     """
     if not math.isfinite(iou_threshold) or not 0 < iou_threshold <= 1:
         raise ValueError("iou_threshold must be in (0, 1]")
     if recall_points < 2:
         raise ValueError("recall_points must be at least 2")
+    if max_detections_per_image_category is not None and (
+        isinstance(max_detections_per_image_category, bool)
+        or not isinstance(max_detections_per_image_category, int)
+        or max_detections_per_image_category < 1
+    ):
+        raise ValueError("max_detections_per_image_category must be a positive integer")
     if match_policy != "greedy":
         raise ValueError(
             "match_policy must be 'greedy'; global assignment is not valid for "
@@ -138,6 +147,16 @@ def evaluate_detection_map(
             pred_by_class.get(class_id, []),
             key=lambda item: (-item["score"], item["image_id"], item["box"]),
         )
+        if max_detections_per_image_category is not None:
+            retained_by_image: dict[str, list[dict[str, Any]]] = defaultdict(list)
+            for detection in ranked:
+                image_detections = retained_by_image[detection["image_id"]]
+                if len(image_detections) < max_detections_per_image_category:
+                    image_detections.append(detection)
+            ranked = sorted(
+                (detection for items in retained_by_image.values() for detection in items),
+                key=lambda item: (-item["score"], item["image_id"], item["box"]),
+            )
         flags = _match_predictions(ranked, gt_by_key, class_id, iou_threshold)
         tp = [1.0 if flag else 0.0 for flag in flags]
         fp = [0.0 if flag else 1.0 for flag in flags]
@@ -180,6 +199,7 @@ def evaluate_detection_map(
         "iou_threshold": iou_threshold,
         "match_policy": match_policy,
         "recall_points": recall_points,
+        "max_detections_per_image_category": max_detections_per_image_category,
         "mean_average_precision": sum(aps) / len(aps),
         "evaluated_class_count": len(aps),
         "per_class": per_class,
@@ -205,18 +225,26 @@ def evaluate_detection_map_coco_style(
     predictions: Sequence[Mapping[str, Any]],
     *,
     recall_points: int = 101,
+    max_detections_per_image_category: int = 100,
 ) -> dict[str, Any]:
     """Compute QCA's COCO-style IoU-averaged AP over thresholds .50:.05:.95.
 
     This intentionally reuses QCA's decoded-box, confidence-ranked evaluator.
-    It is not a claim of full pycocotools COCOeval parity: area ranges, crowd/
-    ignore handling, and COCO's category/image/maxDet accumulation semantics
-    are outside this metric contract.
+    It applies COCOeval's default maxDets=100 cap independently per image and
+    category. Area ranges, crowd/ignore handling, and other COCOeval accumulation
+    semantics remain outside this metric contract.
     """
+    if (
+        isinstance(max_detections_per_image_category, bool)
+        or not isinstance(max_detections_per_image_category, int)
+        or max_detections_per_image_category < 1
+    ):
+        raise ValueError("max_detections_per_image_category must be a positive integer")
     per_threshold = {
         f"{threshold:.2f}": evaluate_detection_map(
             ground_truth, predictions, iou_threshold=threshold,
             recall_points=recall_points,
+            max_detections_per_image_category=max_detections_per_image_category,
         )
         for threshold in COCO_STYLE_IOU_THRESHOLDS
     }
@@ -248,6 +276,7 @@ def evaluate_detection_map_coco_style(
         "metric": "QCA_COCO_STYLE_mAP@[.50:.95]",
         "iou_thresholds": list(COCO_STYLE_IOU_THRESHOLDS),
         "recall_points": recall_points,
+        "max_detections_per_image_category": max_detections_per_image_category,
         "map_50": map_50,
         "map_75": map_75,
         "map_50_95": map_50_95,
