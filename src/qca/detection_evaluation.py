@@ -82,23 +82,28 @@ def _match_predictions(
         key = (detection["image_id"], class_id)
         candidates = gt_by_key.get(key, [])
         # COCOeval considers non-ignored ground truths before ignored/crowd ones.
-        ordered = sorted(
-            enumerate(candidates),
-            key=lambda pair: (pair[1]["ignore"] or pair[1]["iscrowd"], pair[0]),
-        )
         best_index = -1
         best_iou = -1.0
-        for gt_index, truth in ordered:
-            is_crowd = truth["iscrowd"]
-            if gt_index in matched[key] and not is_crowd:
-                continue
-            overlap = box_iou_crowd(detection["box"], truth["box"]) if is_crowd else (
-                box_iou(detection["box"], truth["box"])
-            )
-            if overlap < iou_threshold:
-                continue
-            if best_index < 0 or overlap > best_iou:
-                best_iou, best_index = overlap, gt_index
+        # COCOeval prioritizes non-ignored matches. Only if none qualifies
+        # may an ignored or crowd annotation absorb the detection.
+        for ignored_pass in (False, True):
+            for gt_index, truth in enumerate(candidates):
+                is_ignored = truth["ignore"] or truth["iscrowd"]
+                if is_ignored != ignored_pass:
+                    continue
+                is_crowd = truth["iscrowd"]
+                if gt_index in matched[key] and not is_crowd:
+                    continue
+                overlap = (
+                    box_iou_crowd(detection["box"], truth["box"])
+                    if is_crowd else box_iou(detection["box"], truth["box"])
+                )
+                if overlap < iou_threshold:
+                    continue
+                if best_index < 0 or overlap > best_iou:
+                    best_iou, best_index = overlap, gt_index
+            if best_index >= 0:
+                break
         if best_index < 0:
             flags.append(False)
             continue
@@ -174,7 +179,12 @@ def evaluate_detection_map(
     for detection in detections:
         pred_by_class[detection["class_id"]].append(detection)
 
-    class_ids = sorted({item["class_id"] for item in truths})
+    class_ids = sorted({
+        item["class_id"] for item in truths
+        if not item["ignore"] and not item["iscrowd"]
+    })
+    if not class_ids:
+        raise ValueError("At least one non-ignored ground-truth box is required")
     per_class: dict[str, Any] = {}
     aps: list[float] = []
     for class_id in class_ids:
