@@ -744,7 +744,11 @@ def compare_runtime_profiles(
                 }
             )
         operator_deltas.sort(
-            key=lambda item: (-abs(item["trace_duration_delta_ms"]), item["provider"], item["op_name"])
+            key=lambda item: (
+                -abs(item["trace_duration_delta_ms"]),
+                item["provider"],
+                item["op_name"],
+            )
         )
 
     fp32_latency = reference.get("latency_ms", {})
@@ -752,10 +756,13 @@ def compare_runtime_profiles(
 
     def latency_value(values: Any, key: str) -> float | None:
         value = values.get(key) if isinstance(values, dict) else None
-        return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return float(value)
+        return None
 
     latency_comparison: dict[str, Any] = {}
-    for percentile, key in (("mean", "mean_ms"), ("p50", "p50_ms"), ("p95", "p95_ms"), ("p99", "p99_ms")):
+    percentiles = (("mean", "mean_ms"), ("p50", "p50_ms"), ("p95", "p95_ms"), ("p99", "p99_ms"))
+    for percentile, key in percentiles:
         before = latency_value(fp32_latency, key)
         after = latency_value(int8_latency, key)
         latency_comparison[percentile] = {
