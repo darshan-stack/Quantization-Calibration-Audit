@@ -583,7 +583,7 @@ def test_qca_area_range_keeps_out_of_range_detection_when_matched() -> None:
         {"id": 1, "image_id": 1, "category_id": 3, "bbox": [0, 0, 32, 32], "area": 1024}
     ]
     # This detection has IoU 0.8 with the small GT, but its own area is 1280,
-    # outside the small range. COCOeval ignores it rather than counting a TP.
+    # outside the small range. COCOeval still counts it because it matches GT.
     predictions = [
         {"image_id": 1, "category_id": 3, "bbox": [0, 0, 40, 32], "score": 0.9}
     ]
