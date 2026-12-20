@@ -239,15 +239,19 @@ def test_area_range_uses_coco_annotation_area_and_inclusive_boundaries():
     truth = [
         {"image_id": "a", "class_id": 0, "box": [0, 0, 10, 10], "area": 1500},
         {"image_id": "b", "class_id": 0, "box": [0, 0, 32, 32], "area": 1024},
+        {"image_id": "c", "class_id": 0, "box": [0, 0, 96, 96], "area": 9216},
     ]
     predictions = [
         {"image_id": "a", "class_id": 0, "box": [0, 0, 10, 10], "score": 0.9},
         {"image_id": "b", "class_id": 0, "box": [0, 0, 32, 32], "score": 0.8},
+        {"image_id": "c", "class_id": 0, "box": [0, 0, 96, 96], "score": 0.7},
     ]
     small = evaluate_detection_map(truth, predictions, area_range=(0, 1024))
     medium = evaluate_detection_map(truth, predictions, area_range=(1024, 9216))
     assert small["per_class"]["0"]["ground_truth_count"] == 1
-    assert medium["per_class"]["0"]["ground_truth_count"] == 2
+    assert medium["per_class"]["0"]["ground_truth_count"] == 3
+    large = evaluate_detection_map(truth, predictions, area_range=(9216, 1e10))
+    assert large["per_class"]["0"]["ground_truth_count"] == 1
 
 
 @pytest.mark.parametrize("area_range", [(0, 0), (-1, 2), (2, 1), (0, float("inf")), (0,)])
