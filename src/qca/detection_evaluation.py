@@ -216,7 +216,9 @@ def evaluate_detection_map(
         pred_by_class[detection["class_id"]].append(detection)
 
     class_ids = sorted({
-        item["class_id"] for item in truths
+        item["class_id"]
+        for items in gt_by_key.values()
+        for item in items
         if not item["ignore"] and not item["iscrowd"]
     })
     if not class_ids:
@@ -351,6 +353,28 @@ def evaluate_detection_map_coco_style(
     }
 
     def evaluate_area(area_range: tuple[float, float]) -> dict[str, Any]:
+        valid_class_ids = {
+            int(item["class_id"])
+            for item in ground_truth
+            if not item.get("ignore", False)
+            and not item.get("iscrowd", False)
+            and area_range[0] <= float(
+                item.get(
+                    "area",
+                    (item["box"][2] - item["box"][0])
+                    * (item["box"][3] - item["box"][1]),
+                )
+            ) <= area_range[1]
+        }
+        if not valid_class_ids:
+            return {
+                "map_50": None,
+                "map_75": None,
+                "map_50_95": None,
+                "evaluated_class_count": 0,
+                "per_class": {},
+                "per_iou_threshold": {},
+            }
         per_threshold = {
             f"{threshold:.2f}": evaluate_detection_map(
                 ground_truth,
