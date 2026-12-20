@@ -58,8 +58,11 @@ thresholds 0.50, 0.55, ..., 0.95 and averages the ten AP values. It reports
 results. The metric core applies COCOeval's default `maxDets=100` cap
 independently for each image/category after confidence ranking. The cap is
 configurable through `max_detections_per_image_category`; the COCO-style API
-defaults it to 100. The YOLOv8 runner includes this as `coco_style_metrics`
-alongside the configurable single-threshold `metrics` result.
+defaults it to 100. It also reports COCO average-recall summaries `AR@1`,
+`AR@10`, and `AR@100`, averaged over the ten IoU thresholds and valid classes.
+Area-specific `AR_small`, `AR_medium`, and `AR_large` use maxDets=100, as in
+the standard COCO summary. The YOLOv8 runner includes this as
+`coco_style_metrics` alongside the configurable single-threshold `metrics` result.
 
 The multi-IoU API also reports `map_small`, `map_medium`, and `map_large`
 using COCO area ranges: small [0, 32²], medium [32², 96²], and large
@@ -68,10 +71,10 @@ Ground-truth filtering uses annotation area when available; for backward-
 compatible bbox-only records without area, QCA falls back to bbox area.
 Detection filtering always uses decoded bbox area.
 
-This is **QCA COCO-style IoU-averaged AP**, not a claim of full COCOeval parity.
+This is **QCA COCO-style AP/AR**, not a claim of full COCOeval parity.
 An area metric is reported as null when the selected range contains no valid
-ground-truth instances. The metric core does not implement COCOeval's
-`maxDets=1/10` summaries or all image/category accumulation details.
+ground-truth instances. The evaluator still does not implement all
+image/category accumulation details or every COCOeval edge case.
 
 ## Reference validation
 
@@ -79,7 +82,8 @@ The optional `detection-test` dependency installs `pycocotools` for a reference
 test that compares QCA's per-class and aggregate multi-IoU AP with
 `pycocotools.COCOeval`. The reference fixtures cover bounding boxes, crowd annotations, all-area and
 small/medium/large area-range evaluation, deterministic confidence ordering,
-and the default per-image/category cap of 100. A crowd fixture includes detections contained within crowd regions
+the default per-image/category cap of 100, and AR summaries at maxDets 1, 10,
+and 100. A crowd fixture includes detections contained within crowd regions
 whose ordinary IoU would be below threshold, validating COCO's crowd overlap
 denominator and ignored-detection handling. Explicit QCA `ignore` flags have
 separate unit coverage because their bbox behavior is not equivalent to the
