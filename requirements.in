@@ -6,7 +6,7 @@ numpy>=1.26
 # ONNX extras
 onnx>=1.16
 onnxruntime>=1.18
-Pillow>=10
+Pillow>=13.0.0
 
 # API extras
 fastapi>=0.115

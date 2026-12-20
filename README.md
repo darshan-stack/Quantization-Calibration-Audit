@@ -7,7 +7,7 @@
 ### Ship INT8 models with evidence, not vibes.
 
 [![CI](https://github.com/darshan-stack/Quantization-Calibration-Audit/actions/workflows/ci.yml/badge.svg)](https://github.com/darshan-stack/Quantization-Calibration-Audit/actions/workflows/ci.yml)
-[![Python](https://img.shields.io/badge/Python-3.10%E2%80%933.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/Python-3.11%E2%80%933.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![License](https://img.shields.io/badge/License-MIT-22c55e.svg)](LICENSE)
 [![ONNX Runtime](https://img.shields.io/badge/ONNX%20Runtime-1.18%2B-0078D4?logo=onnx&logoColor=white)](https://onnxruntime.ai/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
@@ -64,12 +64,12 @@ Every stage is **deterministic and auditable**. The same config, model hash, dat
 
 | Requirement | Version | Notes |
 |---|---|---|
-| **Python** | 3.10 – 3.12 | CI tests all three versions |
+| **Python** | 3.11 – 3.12 | CI tests both supported versions |
 | **OS** | Linux, macOS or Windows | Wheels available for ONNX Runtime on all three |
 | **Package manager** | `pip` ≥ 23 or [`uv`](https://docs.astral.sh/uv/) | `uv` is used in CI |
 | **ONNX Runtime** | ≥ 1.18 | CPU execution provider by default; other EPs supported by ORT |
 | **ONNX** | ≥ 1.16 | Installed via the `onnx` extra |
-| **Pillow** | ≥ 10 | Image loading and preprocessing |
+| **Pillow** | ≥ 13.0.0 | Image loading and preprocessing |
 | **Node.js + npm** | Node 20+ / npm 10+ | **Only for the experimental web laboratory** (`apps/web`) |
 | **Disk** | ~0.5 GB+ | Virtualenv, models, datasets and run artifacts |
 
@@ -351,7 +351,7 @@ Quantization-Calibration-Audit/
 │   ├── config.py              # Strict Pydantic configuration contracts
 │   └── fixtures.py            # Deterministic integration-test fixture
 ├── tests/                     # Unit and end-to-end integration tests
-├── .github/workflows/ci.yml   # Test (3.10–3.12), lint and build CI
+├── .github/workflows/ci.yml   # Test (3.11–3.12), lint and build CI
 ├── pyproject.toml
 ├── requirements.lock
 └── LICENSE                    # MIT
@@ -376,7 +376,7 @@ mypy src/qca --ignore-missing-imports
 python scripts/generate_sbom.py --output sbom.cdx.json
 ```
 
-CI runs on every push and pull request: **tests** on Python 3.10, 3.11 and 3.12, **lint** (ruff + mypy), **security** (SBOM generation/upload + `pip-audit` on `requirements.txt`) and **build** (`uv build` artifact upload).
+CI runs on every push and pull request: **tests** on Python 3.11 and 3.12, **lint** (ruff + mypy), **security** (SBOM generation/upload + `pip-audit` on `requirements.txt`) and **build** (`uv build` artifact upload).
 
 ---
 
