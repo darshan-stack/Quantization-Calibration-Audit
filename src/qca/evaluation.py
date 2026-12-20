@@ -771,16 +771,26 @@ def compare_runtime_profiles(
     return {
         "trace_status": trace_status,
         "requested_provider": requested_provider,
-        "observed_providers_fp32": sorted(fp32_counts),
-        "observed_providers_int8": sorted(int8_counts),
-        "providers_added_after_quantization": sorted(set(int8_counts) - set(fp32_counts)),
-        "providers_removed_after_quantization": sorted(set(fp32_counts) - set(int8_counts)),
+        "observed_providers_fp32": sorted(fp32_counts) if reference_trace is not None else None,
+        "observed_providers_int8": sorted(int8_counts) if candidate_trace is not None else None,
+        "providers_added_after_quantization": (
+            sorted(set(int8_counts) - set(fp32_counts)) if trace_status == "compared" else None
+        ),
+        "providers_removed_after_quantization": (
+            sorted(set(fp32_counts) - set(int8_counts)) if trace_status == "compared" else None
+        ),
         "provider_node_event_comparison": provider_deltas if trace_status == "compared" else None,
         "cpu_fallback": {
-            "fp32_node_events": fp32_counts.get("CPUExecutionProvider", 0),
-            "int8_node_events": int8_counts.get("CPUExecutionProvider", 0),
-            "delta_node_events": cpu_fallback_delta,
-            "increased_after_quantization": cpu_fallback_delta > 0,
+            "fp32_node_events": (
+                fp32_counts.get("CPUExecutionProvider", 0) if reference_trace is not None else None
+            ),
+            "int8_node_events": (
+                int8_counts.get("CPUExecutionProvider", 0) if candidate_trace is not None else None
+            ),
+            "delta_node_events": cpu_fallback_delta if trace_status == "compared" else None,
+            "increased_after_quantization": (
+                cpu_fallback_delta > 0 if trace_status == "compared" else None
+            ),
             "assessment": (
                 "not_applicable"
                 if requested_provider == "CPUExecutionProvider"
