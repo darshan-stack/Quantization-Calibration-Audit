@@ -133,6 +133,13 @@ def _provider_execution_evidence(
             requested_provider != "CPUExecutionProvider"
             and "CPUExecutionProvider" in registered_providers
         ),
+        "cpu_fallback_observed": (
+            requested_provider != "CPUExecutionProvider"
+            and normalized_counts.get("CPUExecutionProvider", 0) > 0
+        ) if trace_enabled else None,
+        "cpu_fallback_node_events": (
+            normalized_counts.get("CPUExecutionProvider", 0)
+        ) if trace_enabled and requested_provider != "CPUExecutionProvider" else None,
         "trace_enabled": trace_enabled,
         "trace_status": trace_status,
         "assessment": assessment,
