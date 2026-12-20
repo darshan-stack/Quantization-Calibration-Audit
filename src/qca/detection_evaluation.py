@@ -51,6 +51,12 @@ def _records(records: Sequence[Mapping[str, Any]], *, predictions: bool) -> list
             "class_id": class_id,
             "box": _box(record.get("box", ()), context=f"record {index} box"),
         }
+        if not predictions:
+            for flag in ("iscrowd", "ignore"):
+                value = record.get(flag, False)
+                if not isinstance(value, bool):
+                    raise ValueError(f"Ground-truth {flag} flag must be boolean")
+                item[flag] = value
         if predictions:
             try:
                 score = float(record["score"])
@@ -68,26 +74,54 @@ def _match_predictions(
     gt_by_key: dict[tuple[str, int], list[dict[str, Any]]],
     class_id: int,
     iou_threshold: float,
-) -> list[bool]:
-    """Greedily match score-ranked detections to the highest-IoU unused truth."""
+) -> list[bool | None]:
+    """Return TP flags; None marks detections ignored by COCO crowd/ignore rules."""
     matched: dict[tuple[str, int], set[int]] = defaultdict(set)
-    flags: list[bool] = []
+    flags: list[bool | None] = []
     for detection in ranked:
         key = (detection["image_id"], class_id)
         candidates = gt_by_key.get(key, [])
+        # COCOeval considers non-ignored ground truths before ignored/crowd ones.
+        ordered = sorted(
+            enumerate(candidates),
+            key=lambda pair: (pair[1]["ignore"] or pair[1]["iscrowd"], pair[0]),
+        )
         best_index = -1
-        best_iou = 0.0
-        for gt_index, truth in enumerate(candidates):
-            if gt_index in matched[key]:
+        best_iou = -1.0
+        for gt_index, truth in ordered:
+            is_crowd = truth["iscrowd"]
+            if gt_index in matched[key] and not is_crowd:
                 continue
-            overlap = box_iou(detection["box"], truth["box"])
-            if overlap > best_iou:
+            overlap = box_iou_crowd(detection["box"], truth["box"]) if is_crowd else (
+                box_iou(detection["box"], truth["box"])
+            )
+            if overlap < iou_threshold:
+                continue
+            if best_index < 0 or overlap > best_iou:
                 best_iou, best_index = overlap, gt_index
-        is_true_positive = best_index >= 0 and best_iou >= iou_threshold
-        if is_true_positive:
+        if best_index < 0:
+            flags.append(False)
+            continue
+        truth = candidates[best_index]
+        if truth["ignore"] or truth["iscrowd"]:
+            flags.append(None)
+            if not truth["iscrowd"]:
+                matched[key].add(best_index)
+        else:
             matched[key].add(best_index)
-        flags.append(is_true_positive)
+            flags.append(True)
     return flags
+
+
+def box_iou_crowd(detection: Sequence[float], crowd: Sequence[float]) -> float:
+    """COCO crowd overlap: intersection divided by detection area."""
+    dx1, dy1, dx2, dy2 = _box(detection, context="detection box")
+    cx1, cy1, cx2, cy2 = _box(crowd, context="crowd box")
+    width = max(0.0, min(dx2, cx2) - max(dx1, cx1))
+    height = max(0.0, min(dy2, cy2) - max(dy1, cy1))
+    intersection = width * height
+    detection_area = (dx2 - dx1) * (dy2 - dy1)
+    return intersection / detection_area if detection_area > 0 else 0.0
 
 
 def evaluate_detection_map(
@@ -107,9 +141,11 @@ def evaluate_detection_map(
     assigned to its highest-IoU unmatched ground truth in the same image/class.
     Global assignment is intentionally unsupported because it can reassign
     matches across confidence ranks and distort the precision-recall curve.
-    Classes without ground truth are excluded. When configured, the
-    highest-scoring detections are retained independently for each image/class,
-    matching COCOeval's per-image, per-category maxDets cap.
+    Classes without non-ignored ground truth are excluded. COCO crowd and
+    ignore annotations do not contribute to the positive denominator; detections
+    matched to them are ignored rather than counted as true/false positives.
+    When configured, the highest-scoring detections are retained independently
+    for each image/class, matching COCOeval's per-image, per-category maxDets cap.
     """
     if not math.isfinite(iou_threshold) or not 0 < iou_threshold <= 1:
         raise ValueError("iou_threshold must be in (0, 1]")
@@ -142,7 +178,13 @@ def evaluate_detection_map(
     per_class: dict[str, Any] = {}
     aps: list[float] = []
     for class_id in class_ids:
-        total_gt = sum(len(items) for (_, label), items in gt_by_key.items() if label == class_id)
+        total_gt = sum(
+            1
+            for (_, label), items in gt_by_key.items()
+            if label == class_id
+            for item in items
+            if not item["ignore"] and not item["iscrowd"]
+        )
         ranked = sorted(
             pred_by_class.get(class_id, []),
             key=lambda item: (-item["score"], item["image_id"], item["box"]),
@@ -158,13 +200,18 @@ def evaluate_detection_map(
                 key=lambda item: (-item["score"], item["image_id"], item["box"]),
             )
         flags = _match_predictions(ranked, gt_by_key, class_id, iou_threshold)
-        tp = [1.0 if flag else 0.0 for flag in flags]
-        fp = [0.0 if flag else 1.0 for flag in flags]
+        tp = [1.0 if flag is True else 0.0 for flag in flags]
+        fp = [1.0 if flag is False else 0.0 for flag in flags]
+        ignored_count = sum(flag is None for flag in flags)
 
         cumulative_tp = cumulative_fp = 0.0
         recalls: list[float] = []
         precisions: list[float] = []
-        for true_positive, false_positive in zip(tp, fp, strict=True):
+        for true_positive, false_positive, ignored in zip(
+            tp, fp, flags, strict=True
+        ):
+            if ignored is None:
+                continue
             cumulative_tp += true_positive
             cumulative_fp += false_positive
             recalls.append(cumulative_tp / total_gt)
@@ -188,6 +235,7 @@ def evaluate_detection_map(
             "average_precision": ap,
             "ground_truth_count": total_gt,
             "prediction_count": len(ranked),
+            "ignored_detections": ignored_count,
             "true_positives": int(sum(tp)),
             "false_positives": int(sum(fp)),
             "final_recall": recalls[-1] if recalls else 0.0,
@@ -288,7 +336,7 @@ def evaluate_detection_map_coco_style(
             "full_cocoeval_parity": False,
             "excluded_semantics": [
                 "COCO area-range metrics",
-                "crowd and ignore annotation matching",
+                "COCO crowd and ignore matching is supported for bbox annotations.",
                 "COCOeval image/category accumulation and maxDets=1/10 summaries",
             ],
         },
