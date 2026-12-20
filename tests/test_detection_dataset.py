@@ -28,7 +28,11 @@ def test_loads_coco_xywh_and_converts_to_xyxy(tmp_path):
     annotation_file, image_root = _dataset(tmp_path)
     result = load_coco_detection_dataset(annotation_file, image_root)
     assert result["ground_truth"] == [
-        {"image_id": "7", "class_id": 3, "box": [10.0, 12.0, 40.0, 32.0]}
+        {
+            "image_id": "7", "class_id": 3,
+            "box": [10.0, 12.0, 40.0, 32.0],
+            "iscrowd": False, "ignore": False,
+        }
     ]
     assert result["image_count"] == 1
     assert len(result["images"][0]["sha256"]) == 64
@@ -41,7 +45,6 @@ def test_loads_coco_xywh_and_converts_to_xyxy(tmp_path):
         ([{"id": 1, "image_id": 7, "category_id": 99, "bbox": [0, 0, 2, 2]}], "unknown category"),
         ([{"id": 1, "image_id": 7, "category_id": 3, "bbox": [0, 0, 0, 2]}], "positive in-image"),
         ([{"id": 1, "image_id": 7, "category_id": 3, "bbox": [99, 0, 2, 2]}], "outside image"),
-        ([{"id": 1, "image_id": 7, "category_id": 3, "bbox": [0, 0, 2, 2], "iscrowd": 1}], "Crowd"),
     ],
 )
 def test_rejects_invalid_annotations(tmp_path, annotations, message):
@@ -82,4 +85,35 @@ def test_rejects_duplicate_image_ids(tmp_path):
     ]
     annotation_file, image_root = _dataset(tmp_path, images=rows)
     with pytest.raises(DetectionDatasetError, match="Duplicate COCO image id"):
+        load_coco_detection_dataset(annotation_file, image_root)
+
+
+
+def test_preserves_coco_crowd_and_ignore_flags(tmp_path):
+    rows = [
+        {
+            "id": 1, "image_id": 7, "category_id": 3,
+            "bbox": [0, 0, 10, 10], "iscrowd": 1,
+        },
+        {
+            "id": 2, "image_id": 7, "category_id": 3,
+            "bbox": [20, 20, 10, 10], "ignore": 1,
+        },
+    ]
+    annotation_file, image_root = _dataset(tmp_path, annotations=rows)
+    result = load_coco_detection_dataset(annotation_file, image_root)
+    assert result["ground_truth"][0]["iscrowd"] is True
+    assert result["ground_truth"][0]["ignore"] is False
+    assert result["ground_truth"][1]["iscrowd"] is False
+    assert result["ground_truth"][1]["ignore"] is True
+
+
+@pytest.mark.parametrize("field", ["iscrowd", "ignore"])
+def test_rejects_non_binary_coco_ignore_flags(tmp_path, field):
+    annotation = {
+        "id": 1, "image_id": 7, "category_id": 3,
+        "bbox": [0, 0, 2, 2], field: 0.5,
+    }
+    annotation_file, image_root = _dataset(tmp_path, annotations=[annotation])
+    with pytest.raises(DetectionDatasetError, match=field):
         load_coco_detection_dataset(annotation_file, image_root)
