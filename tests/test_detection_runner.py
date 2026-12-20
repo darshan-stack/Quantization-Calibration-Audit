@@ -99,6 +99,49 @@ def test_paired_evaluation_uses_same_protocol(tmp_path, monkeypatch):
     assert np.isfinite(result["delta"]["p95_latency_ms"])
 
 
+def test_letterbox_preprocessing_restores_predictions_to_original_coordinates(tmp_path, monkeypatch):
+    model, _, annotations, image_root = _fixtures(tmp_path, monkeypatch)
+    Image.new("RGB", (32, 16), (20, 40, 60)).save(image_root / "one.png")
+    annotations.write_text(json.dumps({
+        "images": [{"id": 1, "file_name": "one.png", "width": 32, "height": 16}],
+        "categories": [{"id": 3, "name": "robot"}, {"id": 8, "name": "person"}],
+        "annotations": [{"id": 1, "image_id": 1, "category_id": 3,
+                         "bbox": [12, 4, 8, 8]}],
+    }), encoding="utf-8")
+
+    result = evaluate_yolov8_onnx_detection(
+        model, annotations, image_root,
+        **{**_kwargs(), "resize_mode": "letterbox"},
+    )
+
+    assert result["metrics"]["mean_average_precision"] == 1.0
+    assert result["coco_style_metrics"]["map_50_95"] == 1.0
+    assert result["preprocessing"]["method"] == "letterbox"
+    assert result["preprocessing"]["letterbox_pad_value"] == 114
+    assert result["preprocessing"]["letterbox_alignment"] == "center"
+
+
+def test_resize_mode_changes_preprocessing_fingerprint(tmp_path, monkeypatch):
+    model, _, annotations, image_root = _fixtures(tmp_path, monkeypatch)
+    stretch = evaluate_yolov8_onnx_detection(
+        model, annotations, image_root, **_kwargs()
+    )
+    letterbox = evaluate_yolov8_onnx_detection(
+        model, annotations, image_root,
+        **{**_kwargs(), "resize_mode": "letterbox"},
+    )
+    assert stretch["preprocessing"]["fingerprint"] != letterbox["preprocessing"]["fingerprint"]
+
+
+def test_rejects_invalid_letterbox_pad_value(tmp_path, monkeypatch):
+    model, _, annotations, image_root = _fixtures(tmp_path, monkeypatch)
+    with pytest.raises(DetectionRunnerError, match="letterbox_pad_value"):
+        evaluate_yolov8_onnx_detection(
+            model, annotations, image_root,
+            **{**_kwargs(), "resize_mode": "letterbox", "letterbox_pad_value": 300},
+        )
+
+
 def test_rejects_wrong_input_shape(tmp_path, monkeypatch):
     model, _, annotations, image_root = _fixtures(tmp_path, monkeypatch)
 
