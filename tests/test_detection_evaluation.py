@@ -294,5 +294,47 @@ def test_coco_style_area_metric_is_null_when_no_ground_truth_in_range():
     ]
     result = evaluate_detection_map_coco_style(truth, predictions)
     assert result["map_small"] is None
+    assert result["average_recall_small"] is None
+    assert result["per_area"]["small"]["average_recall_100"] is None
     assert result["per_area"]["small"]["evaluated_class_count"] == 0
     assert result["map_medium"] == pytest.approx(1.0)
+
+
+def test_coco_style_reports_average_recall_at_max_dets_1_10_and_100():
+    truth = [
+        {"image_id": "a", "class_id": 0, "box": [0, 0, 10, 10]},
+        {"image_id": "a", "class_id": 0, "box": [20, 20, 30, 30]},
+    ]
+    predictions = [
+        {"image_id": "a", "class_id": 0, "box": [50, 50, 60, 60], "score": 0.99},
+        {"image_id": "a", "class_id": 0, "box": [0, 0, 10, 10], "score": 0.90},
+        {"image_id": "a", "class_id": 0, "box": [20, 20, 30, 30], "score": 0.80},
+    ]
+    result = evaluate_detection_map_coco_style(truth, predictions)
+    assert result["average_recall_1"] == pytest.approx(0.0)
+    assert result["average_recall_10"] == pytest.approx(1.0)
+    assert result["average_recall_100"] == pytest.approx(1.0)
+    assert result["recall_summaries"]["1"]["max_detections"] == 1
+    assert result["recall_summaries"]["10"]["max_detections"] == 10
+    assert result["recall_summaries"]["100"]["max_detections"] == 100
+    assert result["average_recall_small"] == pytest.approx(1.0)
+
+
+def test_coco_area_ar_uses_standard_max_dets_even_when_ap_cap_is_overridden():
+    truth = [
+        {"image_id": "a", "class_id": 0, "box": [0, 0, 10, 10]},
+        {"image_id": "a", "class_id": 0, "box": [20, 20, 30, 30]},
+    ]
+    predictions = [
+        {"image_id": "a", "class_id": 0, "box": [50, 50, 60, 60], "score": 0.99},
+        {"image_id": "a", "class_id": 0, "box": [0, 0, 10, 10], "score": 0.90},
+        {"image_id": "a", "class_id": 0, "box": [20, 20, 30, 30], "score": 0.80},
+    ]
+    result = evaluate_detection_map_coco_style(
+        truth, predictions, max_detections_per_image_category=1
+    )
+    assert result["max_detections_per_image_category"] == 1
+    assert result["average_recall_1"] == pytest.approx(0.0)
+    assert result["average_recall_10"] == pytest.approx(1.0)
+    assert result["average_recall_100"] == pytest.approx(1.0)
+    assert result["average_recall_small"] == pytest.approx(1.0)
