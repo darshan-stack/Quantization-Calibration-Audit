@@ -179,6 +179,11 @@ def main() -> None:
     detection_parser.add_argument("--std", type=_float_triplet, default=(1.0, 1.0, 1.0))
     detection_parser.add_argument("--interpolation",
                                   choices=["nearest", "bilinear", "bicubic"], default="bilinear")
+    detection_parser.add_argument("--resize-mode", choices=["stretch", "letterbox"],
+                                  default="stretch",
+                                  help="Image resize policy; letterbox uses centered padding")
+    detection_parser.add_argument("--letterbox-pad-value", type=int, default=114,
+                                  help="RGB padding value for letterbox mode (0-255)")
     detection_parser.add_argument("--score-threshold", type=float, default=0.25)
     detection_parser.add_argument("--nms-iou-threshold", type=float, default=0.45)
     detection_parser.add_argument("--metric-iou-threshold", type=float, default=0.5)
@@ -306,6 +311,7 @@ def main() -> None:
             input_width=args.input_width, input_height=args.input_height,
             input_layout=args.input_layout, color_order=args.color_order, scale=args.scale,
             mean=args.mean, std=args.std, interpolation=args.interpolation,
+            resize_mode=args.resize_mode, letterbox_pad_value=args.letterbox_pad_value,
             score_threshold=args.score_threshold, nms_iou_threshold=args.nms_iou_threshold,
             metric_iou_threshold=args.metric_iou_threshold,
             match_policy=args.match_policy,
