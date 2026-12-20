@@ -22,6 +22,8 @@
 - [x] Slice-level Wilson confidence intervals on paired slice accuracy
 - [x] Runtime profiling: process RSS/VM memory, system memory, CPU topology,
       provider fingerprints captured per evaluation (`runtime_profile`)
+- [x] Runtime provider execution evidence: distinguish ORT-available and session-registered
+      providers from node-provider events observed in optional profiling traces
 - [x] Baseline registry keyed by model, dataset, preprocessing, provider,
       thread and quantization settings (`qca.baseline`)
 - [x] Baseline comparison with accuracy/latency regression gates and CI gate

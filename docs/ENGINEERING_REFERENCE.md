@@ -40,6 +40,17 @@ Important limitations to preserve in product language:
 - A successful ONNX export is not a compiled TensorRT engine.
 - Provider availability is not proof that all nodes execute on that provider; fallback and partitioning must be reported.
 
+## 2.1 Provider placement evidence in QCA
+
+QCA reports available execution providers separately from the providers registered
+on an inference session. Session registration order is not evidence that all
+operators execute on the first provider. With ONNX Runtime profiling enabled,
+QCA additionally summarizes node-event provider labels, including the requested
+provider's event share and other observed providers. Without a trace, placement is
+explicitly marked `not_profiled`. Trace counts are event counts, not unique graph
+nodes or accelerator-utilization measurements. CPU fallback registration and
+observed CPU node events are kept as separate facts.
+
 ## 3. QCA target architecture
 
 ### A. Intake and static analysis

@@ -82,6 +82,89 @@ def _summarize_runtime_profile(profile_path: str | Path) -> dict[str, Any]:
     }
 
 
+def _provider_execution_evidence(
+    requested_provider: str,
+    available_providers: list[str],
+    registered_providers: list[str],
+    trace: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Separate provider registration from node-placement evidence in an ORT trace."""
+    node_counts = (
+        trace.get("provider_node_counts", {})
+        if isinstance(trace, dict)
+        else {}
+    )
+    if not isinstance(node_counts, dict):
+        node_counts = {}
+    normalized_counts = {
+        str(name): int(count)
+        for name, count in node_counts.items()
+        if isinstance(name, str) and isinstance(count, int) and count >= 0
+    }
+    observed_count = sum(normalized_counts.values())
+    requested_count = normalized_counts.get(requested_provider, 0)
+    other_counts = {
+        name: count for name, count in normalized_counts.items() if name != requested_provider
+    }
+    trace_enabled = trace is not None
+    if not trace_enabled:
+        trace_status = "not_enabled"
+        assessment = "not_profiled"
+    elif observed_count == 0:
+        trace_status = "no_node_events"
+        assessment = "no_node_events"
+    elif requested_count == 0:
+        trace_status = "observed"
+        assessment = "requested_provider_not_observed"
+    elif other_counts:
+        trace_status = "observed"
+        assessment = "requested_provider_and_other_providers_observed"
+    else:
+        trace_status = "observed"
+        assessment = "requested_provider_only_observed"
+
+    return {
+        "requested_provider": requested_provider,
+        "requested_provider_available": requested_provider in available_providers,
+        "requested_provider_registered": requested_provider in registered_providers,
+        "available_providers": list(available_providers),
+        "session_registered_providers": list(registered_providers),
+        "cpu_fallback_registered": (
+            requested_provider != "CPUExecutionProvider"
+            and "CPUExecutionProvider" in registered_providers
+        ),
+        "cpu_fallback_observed": (
+            requested_provider != "CPUExecutionProvider"
+            and normalized_counts.get("CPUExecutionProvider", 0) > 0
+        ) if trace_enabled else None,
+        "cpu_fallback_node_events": (
+            normalized_counts.get("CPUExecutionProvider", 0)
+        ) if trace_enabled and requested_provider != "CPUExecutionProvider" else None,
+        "trace_enabled": trace_enabled,
+        "trace_status": trace_status,
+        "assessment": assessment,
+        "observed_node_event_count": observed_count if trace_enabled else None,
+        "observed_provider_node_event_counts": (
+            dict(sorted(normalized_counts.items())) if trace_enabled else None
+        ),
+        "requested_provider_node_events": requested_count if trace_enabled else None,
+        "other_provider_node_events": (
+            sum(other_counts.values()) if trace_enabled else None
+        ),
+        "other_observed_providers": sorted(other_counts) if trace_enabled else None,
+        "requested_provider_node_event_share": (
+            requested_count / observed_count if observed_count else None
+        ) if trace_enabled else None,
+        "interpretation": (
+            "Session provider registration and available-provider lists are "
+            "capability/configuration "
+            "signals, not proof of node execution. When profiling is enabled, node-event provider "
+            "labels are observed placement evidence for the profiled run; event counts are not "
+            "unique graph-node counts and do not measure accelerator utilization."
+        ),
+    }
+
+
 _ACCELERATOR_PROVIDER_HINTS = ("CUDA", "TENSORRT", "ROCM", "MIGRAPHX", "DML", "OPENVINO")
 
 
@@ -414,18 +497,29 @@ def evaluate_classifier(
     }
     summary = latency_summary(invocation_latencies_ms)
     runtime_profile: dict[str, Any] = _collect_runtime_profile()
-    runtime_profile["providers"]["active"] = providers_used
+    available_providers = list(runtime_profile["providers"]["available"])
+    runtime_profile["providers"]["active"] = providers_used  # Legacy alias; registration only.
+    runtime_profile["providers"]["session_registered"] = providers_used
     runtime_profile["accelerator"] = accelerator_profile
+    trace: dict[str, Any] | None = None
     if profile_output_prefix is not None:
         trace = _summarize_runtime_profile(session.end_profiling())
         runtime_profile = {**trace, **runtime_profile, "ort_trace": trace}
+    provider_execution = _provider_execution_evidence(
+        provider, available_providers, providers_used, trace
+    )
+    runtime_profile["providers"]["execution_evidence"] = provider_execution
     return {
         "model_sha256": _sha256(model),
         "model_size_bytes": model.stat().st_size,
         "split": split,
         "sample_ids": sample_ids,
         "provider_requested": provider,
+        # Backward-compatible field: this is the session's registered provider order,
+        # not proof that every provider executed graph nodes.
         "providers_used": providers_used,
+        "providers_registered": providers_used,
+        "provider_execution": provider_execution,
         "session_options": {
             "intra_op_num_threads": intra_op_num_threads,
             "inter_op_num_threads": inter_op_num_threads,
