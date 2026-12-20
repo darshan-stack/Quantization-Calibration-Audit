@@ -306,3 +306,72 @@ def test_qca_crowd_and_ignore_ap_matches_pycocotools() -> None:
     assert class_metrics["ground_truth_count"] == 1
     assert class_metrics["ignored_detections"] == 2
     assert class_metrics["false_positives"] == 1
+
+
+def test_qca_area_range_ap_matches_pycocotools() -> None:
+    coco_module = pytest.importorskip("pycocotools.coco")
+    eval_module = pytest.importorskip("pycocotools.cocoeval")
+    coco_gt = coco_module.COCO()
+    images = [
+        {"id": 1, "file_name": "small.jpg", "width": 128, "height": 128},
+        {"id": 2, "file_name": "medium.jpg", "width": 128, "height": 128},
+        {"id": 3, "file_name": "large.jpg", "width": 128, "height": 128},
+    ]
+    categories = [{"id": 3, "name": "object"}]
+    annotations = [
+        {"id": 1, "image_id": 1, "category_id": 3, "bbox": [0, 0, 10, 10], "area": 100},
+        {"id": 2, "image_id": 2, "category_id": 3, "bbox": [0, 0, 40, 40], "area": 1600},
+        {"id": 3, "image_id": 3, "category_id": 3, "bbox": [0, 0, 100, 100], "area": 10000},
+    ]
+    predictions = [
+        {"image_id": 1, "category_id": 3, "bbox": [0, 0, 10, 10], "score": 0.9},
+        {"image_id": 2, "category_id": 3, "bbox": [0, 0, 40, 40], "score": 0.8},
+        {"image_id": 3, "category_id": 3, "bbox": [0, 0, 100, 100], "score": 0.7},
+        {"image_id": 1, "category_id": 3, "bbox": [20, 20, 60, 60], "score": 0.95},
+        {"image_id": 3, "category_id": 3, "bbox": [110, 110, 5, 5], "score": 0.85},
+    ]
+    coco_gt.dataset = {
+        "info": {}, "images": images, "categories": categories,
+        "annotations": [{**item, "iscrowd": 0} for item in annotations],
+    }
+    coco_gt.createIndex()
+    coco_dt = coco_gt.loadRes(predictions)
+    reference = eval_module.COCOeval(coco_gt, coco_dt, iouType="bbox")
+    reference.params.imgIds = [item["id"] for item in images]
+    reference.params.catIds = [3]
+    reference.params.iouThrs = np.asarray(COCO_STYLE_IOU_THRESHOLDS, dtype=np.float64)
+    reference.evaluate()
+    reference.accumulate()
+
+    qca_truth = [
+        {
+            "image_id": str(item["image_id"]), "class_id": item["category_id"],
+            "box": [
+                item["bbox"][0], item["bbox"][1],
+                item["bbox"][0] + item["bbox"][2],
+                item["bbox"][1] + item["bbox"][3],
+            ],
+            "area": item["area"],
+        }
+        for item in annotations
+    ]
+    qca_predictions = [
+        {
+            "image_id": str(item["image_id"]), "class_id": item["category_id"],
+            "box": [
+                item["bbox"][0], item["bbox"][1],
+                item["bbox"][0] + item["bbox"][2],
+                item["bbox"][1] + item["bbox"][3],
+            ],
+            "score": item["score"],
+        }
+        for item in predictions
+    ]
+    qca = evaluate_detection_map_coco_style(qca_truth, qca_predictions)
+    for area_index, label in enumerate(["all", "small", "medium", "large"]):
+        values = reference.eval["precision"][:, :, 0, area_index, -1]
+        valid = values[values > -1]
+        expected = float(np.mean(valid))
+        assert qca["per_area"][label]["map_50_95"] == pytest.approx(
+            expected, abs=1e-10
+        )

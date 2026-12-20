@@ -29,9 +29,9 @@ def _sha256(path: Path) -> str:
 def load_coco_detection_dataset(
     annotation_path: str | Path, image_root: str | Path
 ) -> dict[str, Any]:
-    """Validate COCO images/categories/annotations and normalize xywh boxes to xyxy.
+    """Validate COCO annotations and normalize xywh boxes to xyxy.
 
-    COCO crowd and ignore flags are preserved for crowd-aware bbox metrics.
+    COCO area, crowd and ignore metadata are preserved for bbox metrics.
     Segmentation polygons are not interpreted.
     """
     annotation_file = Path(annotation_path).expanduser().resolve(strict=True)
@@ -155,9 +155,21 @@ def load_coco_detection_dataset(
             raise DetectionDatasetError(
                 f"annotations[{index}].bbox extends outside image {image_id}"
             )
+        bbox_area = box_width * box_height
+        raw_area = annotation.get("area", bbox_area)
+        if isinstance(raw_area, bool) or not isinstance(raw_area, (int, float)):
+            raise DetectionDatasetError(
+                f"annotations[{index}].area must be a finite non-negative number"
+            )
+        annotation_area = float(raw_area)
+        if not math.isfinite(annotation_area) or annotation_area < 0:
+            raise DetectionDatasetError(
+                f"annotations[{index}].area must be a finite non-negative number"
+            )
         ground_truth.append({
             "image_id": str(image_id), "class_id": category_id,
             "box": [x, y, x2, y2],
+            "area": annotation_area,
             "iscrowd": bool(iscrowd),
             "ignore": bool(ignore),
         })

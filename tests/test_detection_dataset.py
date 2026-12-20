@@ -31,6 +31,7 @@ def test_loads_coco_xywh_and_converts_to_xyxy(tmp_path):
         {
             "image_id": "7", "class_id": 3,
             "box": [10.0, 12.0, 40.0, 32.0],
+            "area": 600.0,
             "iscrowd": False, "ignore": False,
         }
     ]
@@ -116,4 +117,25 @@ def test_rejects_non_binary_coco_ignore_flags(tmp_path, field):
     }
     annotation_file, image_root = _dataset(tmp_path, annotations=[annotation])
     with pytest.raises(DetectionDatasetError, match=field):
+        load_coco_detection_dataset(annotation_file, image_root)
+
+
+def test_preserves_coco_annotation_area_instead_of_recomputing_bbox_area(tmp_path):
+    annotation = {
+        "id": 1, "image_id": 7, "category_id": 3,
+        "bbox": [0, 0, 10, 10], "area": 1400.5,
+    }
+    annotation_file, image_root = _dataset(tmp_path, annotations=[annotation])
+    result = load_coco_detection_dataset(annotation_file, image_root)
+    assert result["ground_truth"][0]["area"] == 1400.5
+
+
+@pytest.mark.parametrize("area", [-1, float("nan"), float("inf"), "100", True])
+def test_rejects_invalid_annotation_area(tmp_path, area):
+    annotation = {
+        "id": 1, "image_id": 7, "category_id": 3,
+        "bbox": [0, 0, 10, 10], "area": area,
+    }
+    annotation_file, image_root = _dataset(tmp_path, annotations=[annotation])
+    with pytest.raises(DetectionDatasetError, match="area"):
         load_coco_detection_dataset(annotation_file, image_root)
