@@ -174,6 +174,7 @@ def test_provider_registration_is_not_reported_as_execution_evidence():
     assert evidence["requested_provider_available"] is True
     assert evidence["requested_provider_registered"] is True
     assert evidence["cpu_fallback_registered"] is True
+    assert evidence["cpu_fallback_observed"] is None
     assert evidence["trace_enabled"] is False
     assert evidence["assessment"] == "not_profiled"
     assert evidence["observed_provider_node_event_counts"] is None
@@ -200,6 +201,8 @@ def test_provider_execution_evidence_reports_observed_fallback_nodes():
     assert evidence["observed_node_event_count"] == 5
     assert evidence["requested_provider_node_events"] == 3
     assert evidence["other_provider_node_events"] == 2
+    assert evidence["cpu_fallback_observed"] is True
+    assert evidence["cpu_fallback_node_events"] == 2
     assert evidence["other_observed_providers"] == ["CPUExecutionProvider"]
     assert evidence["requested_provider_node_event_share"] == 0.6
 
