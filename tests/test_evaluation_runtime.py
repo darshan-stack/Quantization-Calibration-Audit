@@ -434,6 +434,9 @@ def test_runtime_comparison_handles_missing_or_unprofiled_traces():
     result = evaluation.compare_runtime_profiles(unprofiled, unprofiled)
     assert result["trace_status"] == "not_profiled"
     assert result["provider_node_event_comparison"] is None
+    assert result["providers_added_after_quantization"] is None
+    assert result["cpu_fallback"]["delta_node_events"] is None
+    assert result["cpu_fallback"]["increased_after_quantization"] is None
     assert result["operator_trace_duration_comparison"] is None
     assert result["cpu_fallback"]["assessment"] == "not_applicable"
     assert result["model_only_latency_comparison"]["mean"]["change_percent"] == 0.0
@@ -443,6 +446,9 @@ def test_runtime_comparison_handles_missing_or_unprofiled_traces():
     incomplete = evaluation.compare_runtime_profiles(unprofiled, partial)
     assert incomplete["trace_status"] == "incomplete"
     assert incomplete["provider_node_event_comparison"] is None
+    assert incomplete["providers_added_after_quantization"] is None
+    assert incomplete["cpu_fallback"]["delta_node_events"] is None
+    assert incomplete["cpu_fallback"]["increased_after_quantization"] is None
     assert incomplete["cpu_fallback"]["assessment"] == "incomplete"
 
 
