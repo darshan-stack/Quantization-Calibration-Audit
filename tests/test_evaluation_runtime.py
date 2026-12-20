@@ -272,20 +272,32 @@ def test_runtime_profile_reports_provider_operator_hotspots_and_slowest_events(t
                     "ph": "X",
                     "dur": 250.0,
                     "name": "Conv_0_kernel_time",
-                    "args": {"provider": "CUDAExecutionProvider", "op_name": "Conv", "node_name": "backbone/conv0"},
+                    "args": {
+                        "provider": "CUDAExecutionProvider",
+                        "op_name": "Conv",
+                        "node_name": "backbone/conv0",
+                    },
                 },
                 {
                     "cat": "Node",
                     "ph": "X",
                     "dur": 900.0,
                     "name": "Shape_0_kernel_time",
-                    "args": {"provider": "CPUExecutionProvider", "op_name": "Shape", "node_name": "head/shape"},
+                    "args": {
+                        "provider": "CPUExecutionProvider",
+                        "op_name": "Shape",
+                        "node_name": "head/shape",
+                    },
                 },
                 {
                     "cat": "Node",
                     "ph": "X",
                     "dur": 150.0,
-                    "args": {"provider": "CPUExecutionProvider", "op_name": "Conv", "node_name": "fallback/conv"},
+                    "args": {
+                        "provider": "CPUExecutionProvider",
+                        "op_name": "Conv",
+                        "node_name": "fallback/conv",
+                    },
                 },
                 {
                     "cat": "Node",
@@ -329,9 +341,18 @@ def test_runtime_profile_ignores_non_finite_and_negative_durations(tmp_path):
     profile.write_text(
         json.dumps(
             [
-                {"cat": "Node", "ph": "X", "dur": -1.0, "args": {"provider": "CPUExecutionProvider", "op_name": "Neg"}},
-                {"cat": "Node", "ph": "X", "dur": float("nan"), "args": {"provider": "CPUExecutionProvider", "op_name": "NaN"}},
-                {"cat": "Node", "ph": "X", "dur": float("inf"), "args": {"provider": "CPUExecutionProvider", "op_name": "Inf"}},
+                {
+                    "cat": "Node", "ph": "X", "dur": -1.0,
+                    "args": {"provider": "CPUExecutionProvider", "op_name": "Neg"},
+                },
+                {
+                    "cat": "Node", "ph": "X", "dur": float("nan"),
+                    "args": {"provider": "CPUExecutionProvider", "op_name": "NaN"},
+                },
+                {
+                    "cat": "Node", "ph": "X", "dur": float("inf"),
+                    "args": {"provider": "CPUExecutionProvider", "op_name": "Inf"},
+                },
             ]
         ),
         encoding="utf-8",
