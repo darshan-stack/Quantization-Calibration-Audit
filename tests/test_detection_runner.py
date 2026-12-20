@@ -99,7 +99,9 @@ def test_paired_evaluation_uses_same_protocol(tmp_path, monkeypatch):
     assert np.isfinite(result["delta"]["p95_latency_ms"])
 
 
-def test_letterbox_preprocessing_restores_predictions_to_original_coordinates(tmp_path, monkeypatch):
+def test_letterbox_preprocessing_restores_predictions_to_original_coordinates(
+    tmp_path, monkeypatch
+):
     model, _, annotations, image_root = _fixtures(tmp_path, monkeypatch)
     Image.new("RGB", (32, 16), (20, 40, 60)).save(image_root / "one.png")
     annotations.write_text(json.dumps({
