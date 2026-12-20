@@ -31,8 +31,8 @@ def load_coco_detection_dataset(
 ) -> dict[str, Any]:
     """Validate COCO images/categories/annotations and normalize xywh boxes to xyxy.
 
-    Crowd annotations are rejected because the current metric core has no
-    crowd-matching semantics. Segmentation polygons are not interpreted.
+    COCO crowd and ignore flags are preserved for crowd-aware bbox metrics.
+    Segmentation polygons are not interpreted.
     """
     annotation_file = Path(annotation_path).expanduser().resolve(strict=True)
     root = Path(image_root).expanduser().resolve(strict=True)
@@ -126,9 +126,15 @@ def load_coco_detection_dataset(
             raise DetectionDatasetError(
                 f"annotations[{index}] references unknown category id {category_id}"
             )
-        if annotation.get("iscrowd", 0) not in (0, False):
+        iscrowd = annotation.get("iscrowd", 0)
+        ignore = annotation.get("ignore", 0)
+        if iscrowd not in (0, 1, False, True):
             raise DetectionDatasetError(
-                "Crowd annotations (iscrowd=1) are unsupported by the current metric core"
+                f"annotations[{index}].iscrowd must be 0 or 1"
+            )
+        if ignore not in (0, 1, False, True):
+            raise DetectionDatasetError(
+                f"annotations[{index}].ignore must be 0 or 1"
             )
         bbox = annotation.get("bbox")
         if not isinstance(bbox, list) or len(bbox) != 4:
@@ -152,6 +158,8 @@ def load_coco_detection_dataset(
         ground_truth.append({
             "image_id": str(image_id), "class_id": category_id,
             "box": [x, y, x2, y2],
+            "iscrowd": bool(iscrowd),
+            "ignore": bool(ignore),
         })
 
     return {
@@ -164,7 +172,7 @@ def load_coco_detection_dataset(
         "ground_truth": ground_truth,
         "limitations": [
             "Only COCO bounding-box annotations are consumed; segmentation is ignored.",
-            "Crowd annotations are rejected because crowd-aware matching is not implemented.",
+            "Crowd and ignore flags are retained for bbox evaluation; segmentation is not interpreted.",
             "Dataset validation does not verify detector class semantics or preprocessing.",
         ],
     }
