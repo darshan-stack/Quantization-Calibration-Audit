@@ -42,6 +42,17 @@ def _image_id_sort_key(image_id: str) -> tuple[int, int | str]:
         return (1, image_id)
 
 
+def _detection_ranking_key(
+    item: Mapping[str, Any],
+) -> tuple[float, tuple[int, int | str], int]:
+    """Sort by confidence, COCO image order, then stable input order."""
+    return (
+        -float(item["score"]),
+        _image_id_sort_key(str(item["image_id"])),
+        int(item["_input_order"]),
+    )
+
+
 def _records(records: Sequence[Mapping[str, Any]], *, predictions: bool) -> list[dict[str, Any]]:
     result: list[dict[str, Any]] = []
     for index, record in enumerate(records):
@@ -246,14 +257,9 @@ def evaluate_detection_map(
             for item in items
             if not item["ignore"] and not item["iscrowd"]
         )
-        ranking_key = lambda item: (
-            -item["score"],
-            _image_id_sort_key(item["image_id"]),
-            item["_input_order"],
-        )
         # COCOeval sorts image ids before accumulation and uses stable score
         # sorting, preserving input order for equal-score detections per image.
-        ranked = sorted(pred_by_class.get(class_id, []), key=ranking_key)
+        ranked = sorted(pred_by_class.get(class_id, []), key=_detection_ranking_key)
         if max_detections_per_image_category is not None:
             retained_by_image: dict[str, list[dict[str, Any]]] = defaultdict(list)
             for detection in ranked:
@@ -262,7 +268,7 @@ def evaluate_detection_map(
                     image_detections.append(detection)
             ranked = sorted(
                 (detection for items in retained_by_image.values() for detection in items),
-                key=ranking_key,
+                key=_detection_ranking_key,
             )
         flags = _match_predictions(ranked, gt_by_key, class_id, iou_threshold)
         if area_range is not None:
