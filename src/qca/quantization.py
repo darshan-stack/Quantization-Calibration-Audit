@@ -49,6 +49,145 @@ def validate_quantization_opset(model_path: str | Path, *, per_channel: bool) ->
     return standard_opset
 
 
+def _verify_prepared_model_equivalence(
+    source_model: str | Path,
+    prepared_model: str | Path,
+    reader: DeterministicCalibrationDataReader,
+    *,
+    provider: str = "CPUExecutionProvider",
+    sample_count: int = 8,
+    rtol: float = 1e-4,
+    atol: float = 1e-6,
+) -> dict[str, Any]:
+    """Compare source and prepared FP32 graphs on deterministic calibration samples.
+
+    The reader must be rewindable. Samples are read from its calibration split only,
+    then the reader is rewound so ORT PTQ receives the complete calibration stream.
+    """
+    import numpy as np
+    import onnxruntime as ort
+
+    rewind = getattr(reader, "rewind", None)
+    if not callable(rewind):
+        return {
+            "status": "skipped",
+            "reason": "Calibration reader is not rewindable; refusing to consume its data",
+            "samples_tested": 0,
+        }
+
+    samples: list[dict[str, np.ndarray]] = []
+    read_error: str | None = None
+    try:
+        for _ in range(sample_count):
+            item = reader.get_next()
+            if item is None:
+                break
+            samples.append({name: np.asarray(value).copy() for name, value in item.items()})
+    except Exception as exc:
+        read_error = f"{type(exc).__name__}: {exc}"
+
+    try:
+        rewind()
+    except Exception as exc:
+        return {
+            "status": "error",
+            "reason": f"Could not rewind calibration reader: {type(exc).__name__}: {exc}",
+            "samples_tested": len(samples),
+        }
+
+    if read_error is not None:
+        return {
+            "status": "error",
+            "reason": f"Could not read verification samples: {read_error}",
+            "samples_tested": len(samples),
+        }
+
+    if not samples:
+        return {
+            "status": "failed",
+            "reason": "No calibration samples available",
+            "samples_tested": 0,
+        }
+
+    try:
+        source = ort.InferenceSession(str(source_model), providers=[provider])
+        prepared = ort.InferenceSession(str(prepared_model), providers=[provider])
+        source_inputs = source.get_inputs()
+        prepared_inputs = prepared.get_inputs()
+        source_outputs = source.get_outputs()
+        prepared_outputs = prepared.get_outputs()
+
+        def signature(items: list[Any]) -> list[tuple[str, str, list[Any]]]:
+            return [(item.name, item.type, list(item.shape)) for item in items]
+
+        if signature(source_inputs) != signature(prepared_inputs):
+            return {
+                "status": "failed",
+                "reason": "Input tensor signature changed during graph preprocessing",
+                "source_inputs": signature(source_inputs),
+                "prepared_inputs": signature(prepared_inputs),
+                "samples_tested": len(samples),
+            }
+        if signature(source_outputs) != signature(prepared_outputs):
+            return {
+                "status": "failed",
+                "reason": "Output tensor signature changed during graph preprocessing",
+                "source_outputs": signature(source_outputs),
+                "prepared_outputs": signature(prepared_outputs),
+                "samples_tested": len(samples),
+            }
+
+        input_names = {item.name for item in source_inputs}
+        mismatches = 0
+        max_abs_error = 0.0
+        max_rel_error = 0.0
+        for sample_index, feed in enumerate(samples):
+            if set(feed) != input_names:
+                return {
+                    "status": "failed",
+                    "reason": (
+                        f"Calibration sample {sample_index} input names do not match model "
+                        f"inputs: expected={sorted(input_names)}, actual={sorted(feed)}"
+                    ),
+                    "samples_tested": len(samples),
+                }
+            source_values = source.run(None, feed)
+            prepared_values = prepared.run(None, feed)
+            for source_value, prepared_value in zip(source_values, prepared_values, strict=True):
+                left = np.asarray(source_value)
+                right = np.asarray(prepared_value)
+                if left.shape != right.shape:
+                    mismatches += 1
+                    continue
+                if np.issubdtype(left.dtype, np.number) and np.issubdtype(right.dtype, np.number):
+                    difference = np.abs(left.astype(np.float64) - right.astype(np.float64))
+                    if difference.size:
+                        max_abs_error = max(max_abs_error, float(np.nanmax(difference)))
+                        relative = difference / (np.abs(left.astype(np.float64)) + 1e-8)
+                        max_rel_error = max(max_rel_error, float(np.nanmax(relative)))
+                    if not np.allclose(left, right, rtol=rtol, atol=atol, equal_nan=True):
+                        mismatches += 1
+                elif not np.array_equal(left, right):
+                    mismatches += 1
+
+        return {
+            "status": "passed" if mismatches == 0 else "failed",
+            "samples_tested": len(samples),
+            "output_pairs_tested": len(source_outputs) * len(samples),
+            "mismatched_pairs": mismatches,
+            "max_absolute_error": max_abs_error,
+            "max_relative_error": max_rel_error,
+            "tolerance": {"rtol": rtol, "atol": atol},
+            "provider": provider,
+        }
+    except Exception as exc:
+        return {
+            "status": "error",
+            "reason": f"{type(exc).__name__}: {exc}",
+            "samples_tested": len(samples),
+        }
+
+
 def quantize_onnx_model(
     source_model: str | Path,
     destination_model: str | Path,
@@ -114,14 +253,23 @@ def quantize_onnx_model(
                 skip_symbolic_shape=True,
                 skip_optimization=True,
             )
-            model_input = prepared_path
+            verification = _verify_prepared_model_equivalence(
+                source,
+                prepared_path,
+                reader,
+                provider="CPUExecutionProvider",
+            )
             preprocessing_info: dict[str, Any] = {
-                "status": "applied",
+                "status": "applied" if verification["status"] == "passed" else "fallback",
                 "method": (
                     "onnxruntime graph optimization ORT_ENABLE_EXTENDED + "
                     "quant_pre_process shape inference"
                 ),
+                "verification": verification,
             }
+            # Only quantize the transformed graph after representative FP32 parity passes.
+            # A failed, skipped, or errored check safely falls back to the original graph.
+            model_input = prepared_path if verification["status"] == "passed" else source
         except Exception as exc:
             model_input = source
             preprocessing_info = {
