@@ -84,14 +84,17 @@ def _match_predictions(
         # COCOeval considers non-ignored ground truths before ignored/crowd ones.
         best_index = -1
         best_iou = -1.0
-        # COCOeval prioritizes non-ignored matches. Only if none qualifies
-        # may an ignored or crowd annotation absorb the detection.
-        for ignored_pass in (False, True):
+        # COCOeval orders regular GT, ignored non-crowd GT, then crowd GT.
+        # A non-crowd match is final; crowd matches may absorb repeated detections.
+        for group in ("regular", "ignored", "crowd"):
             for gt_index, truth in enumerate(candidates):
-                is_ignored = truth["ignore"] or truth["iscrowd"]
-                if is_ignored != ignored_pass:
-                    continue
                 is_crowd = truth["iscrowd"]
+                if group == "regular" and (truth["ignore"] or is_crowd):
+                    continue
+                if group == "ignored" and (not truth["ignore"] or is_crowd):
+                    continue
+                if group == "crowd" and not is_crowd:
+                    continue
                 if gt_index in matched[key] and not is_crowd:
                     continue
                 overlap = (
