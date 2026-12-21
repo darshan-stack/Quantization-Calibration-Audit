@@ -8,8 +8,14 @@ from qca.runtime_adapters.base import (
     RuntimeSessionError,
 )
 from qca.runtime_adapters.onnxruntime import ONNXRuntimeAdapter
+from qca.runtime_adapters.openvino import OpenVINOAdapter
 
 __all__ = [
-    "ModelMetadata", "ONNXRuntimeAdapter", "RuntimeAdapter", "RuntimeSession",
-    "RuntimeSessionConfig", "RuntimeSessionError",
+    "ModelMetadata",
+    "ONNXRuntimeAdapter",
+    "OpenVINOAdapter",
+    "RuntimeAdapter",
+    "RuntimeSession",
+    "RuntimeSessionConfig",
+    "RuntimeSessionError",
 ]
