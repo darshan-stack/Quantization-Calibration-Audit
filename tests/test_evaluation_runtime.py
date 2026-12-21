@@ -44,6 +44,7 @@ def test_latency_percentiles_use_every_timed_invocation(tmp_path, monkeypatch):
         sys.modules,
         "onnxruntime",
         SimpleNamespace(
+            __version__="test-ort-version",
             InferenceSession=_Session,
             get_available_providers=lambda: ["CPUExecutionProvider"],
             SessionOptions=lambda: SimpleNamespace(intra_op_num_threads=0, inter_op_num_threads=0),
