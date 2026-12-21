@@ -27,7 +27,7 @@ class _Output:
 
 
 class _Session:
-    def __init__(self, *_args, providers=None):
+    def __init__(self, *_args, providers=None, **_kwargs):
         self.providers = providers or ["CPUExecutionProvider"]
 
     def get_inputs(self):
@@ -61,6 +61,10 @@ def _fixtures(tmp_path, monkeypatch):
     ort = SimpleNamespace(
         __version__="test-ort",
         get_available_providers=lambda: ["CPUExecutionProvider"],
+        SessionOptions=lambda: SimpleNamespace(
+            intra_op_num_threads=0, inter_op_num_threads=0,
+            enable_profiling=False, profile_file_prefix="",
+        ),
         InferenceSession=_Session,
     )
     monkeypatch.setitem(sys.modules, "onnxruntime", ort)
@@ -84,6 +88,9 @@ def test_evaluates_single_detector_and_reports_provenance(tmp_path, monkeypatch)
     assert result["coco_style_metrics"]["map_50_95"] == 1.0
     assert result["benchmark"]["timed_invocations"] == 2
     assert result["runtime"]["active_providers"] == ["CPUExecutionProvider"]
+    assert result["runtime"]["name"] == "onnxruntime"
+    assert result["runtime"]["version"] == "test-ort"
+    assert result["runtime"]["onnxruntime_version"] == "test-ort"
     assert result["model"]["sha256"]
     assert result["dataset"]["annotation_sha256"]
 
@@ -156,6 +163,10 @@ def test_rejects_wrong_input_shape(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "onnxruntime", SimpleNamespace(
         __version__="test-ort",
         get_available_providers=lambda: ["CPUExecutionProvider"],
+        SessionOptions=lambda: SimpleNamespace(
+            intra_op_num_threads=0, inter_op_num_threads=0,
+            enable_profiling=False, profile_file_prefix="",
+        ),
         InferenceSession=BadSession,
     ))
     with pytest.raises(DetectionRunnerError, match="input axis"):

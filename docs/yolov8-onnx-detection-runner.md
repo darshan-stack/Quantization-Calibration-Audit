@@ -18,7 +18,8 @@ and session-call latency.
   centered `letterbox`. Letterbox uses aspect-ratio-preserving resize, fills
   unused pixels with RGB 114 by default, and records the padding/scale transform
   used to map predictions back to original image coordinates.
-- The selected ONNX Runtime execution provider must be installed and active.
+- The selected execution provider must be installed and active in the configured
+runtime adapter. The default adapter is ONNX Runtime.
 
 This does not infer export semantics from names or dimensions. Verify the exact
 export's output layout, class order, activation and preprocessing independently.
@@ -64,7 +65,7 @@ the model's class channels. --layout is the detector output layout, while
 match any fixed spatial dimensions declared by the model.
 
 The report includes model and annotation SHA-256 hashes, per-image hashes,
-runtime/provider metadata, the complete preprocessing/decoder contract (including
+runtime/provider metadata (including runtime name/version), the complete preprocessing/decoder contract (including
 resize mode, letterbox padding value and alignment in its fingerprint),
 single-IoU mAP, QCA COCO-style `map_50`, `map_75`, and `map_50_95`, and
 P50/P95/P99 session-call latency. The multi-IoU metric is not full COCOeval

@@ -5,6 +5,7 @@ import hashlib
 import json
 import math
 import time
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,11 @@ from qca.detection_evaluation import (
     evaluate_detection_map_coco_style,
 )
 from qca.detector_adapters.yolov8 import decode_yolov8_raw_output
+from qca.runtime_adapters import (
+    ONNXRuntimeAdapter,
+    RuntimeAdapter,
+    RuntimeSessionConfig,
+)
 
 
 class DetectionRunnerError(ValueError):
@@ -124,6 +130,7 @@ def evaluate_yolov8_onnx_detection(
     warmup_runs: int = 5,
     repeats: int = 1,
     provider: str = "CPUExecutionProvider",
+    runtime_adapter: RuntimeAdapter | None = None,
 ) -> dict[str, Any]:
     """Run one YOLOv8 raw-output ONNX model over a COCO bbox dataset.
 
@@ -165,184 +172,198 @@ def evaluate_yolov8_onnx_detection(
         raise DetectionRunnerError(
             "category_ids must uniquely map every COCO category in model class-channel order"
         )
+    adapter = runtime_adapter or ONNXRuntimeAdapter()
     try:
-        import onnxruntime as ort
-    except ImportError as exc:
-        raise DetectionRunnerError("Install ONNX Runtime with pip install -e '.[onnx]'") from exc
-    if provider not in ort.get_available_providers():
-        raise DetectionRunnerError(f"Requested provider {provider!r} is not available")
-
-    try:
-        session = ort.InferenceSession(str(model), providers=[provider])
+        session = adapter.create_session(
+            model, RuntimeSessionConfig(provider=provider)
+        )
     except Exception as exc:
-        raise DetectionRunnerError(f"ONNX Runtime could not load model: {exc}") from exc
-    inputs, outputs = session.get_inputs(), session.get_outputs()
-    if len(inputs) != 1:
-        raise DetectionRunnerError(f"Expected exactly one model input; found {len(inputs)}")
-    if len(outputs) != 1:
-        raise DetectionRunnerError(f"Expected exactly one model output; found {len(outputs)}")
-    input_meta, output_meta = inputs[0], outputs[0]
-    if input_name is not None and input_name != input_meta.name:
-        raise DetectionRunnerError(f"input_name {input_name!r} does not match {input_meta.name!r}")
-    if output_name is not None and output_name != output_meta.name:
-        raise DetectionRunnerError(
-            f"output_name {output_name!r} does not match {output_meta.name!r}"
-        )
-    if input_meta.type != "tensor(float)":
-        raise DetectionRunnerError(f"Expected float32 input, found {input_meta.type}")
-    if output_meta.type != "tensor(float)":
-        raise DetectionRunnerError(f"Expected float32 raw output, found {output_meta.type}")
-    if len(input_meta.shape) != 4:
-        raise DetectionRunnerError(f"Expected rank-4 image input, found {input_meta.shape}")
-    expected = ([1, 3, input_height, input_width] if input_layout == "NCHW"
-                else [1, input_height, input_width, 3])
-    for axis, (actual, wanted) in enumerate(zip(input_meta.shape, expected, strict=True)):
-        if isinstance(actual, int) and actual > 0 and actual != wanted:
+        raise DetectionRunnerError(f"Runtime could not load model: {exc}") from exc
+    with closing(session):
+        inputs, outputs = session.inputs, session.outputs
+        if len(inputs) != 1:
+            raise DetectionRunnerError(f"Expected exactly one model input; found {len(inputs)}")
+        if len(outputs) != 1:
+            raise DetectionRunnerError(f"Expected exactly one model output; found {len(outputs)}")
+        input_meta, output_meta = inputs[0], outputs[0]
+        if input_name is not None and input_name != input_meta.name:
             raise DetectionRunnerError(
-                f"Model input axis {axis} is {actual}; requested input contract requires {wanted}"
+                f"input_name {input_name!r} does not match {input_meta.name!r}"
             )
-    if len(output_meta.shape) != 3:
-        raise DetectionRunnerError(
-            f"YOLOv8 raw output must be rank 3; found {output_meta.shape}"
-        )
-    active_providers = session.get_providers()
-    if provider not in active_providers:
-        raise DetectionRunnerError(
-            f"Requested provider {provider} is not active; active providers: {active_providers}"
-        )
+        if output_name is not None and output_name != output_meta.name:
+            raise DetectionRunnerError(
+                f"output_name {output_name!r} does not match {output_meta.name!r}"
+            )
+        if input_meta.dtype != "tensor(float)":
+            raise DetectionRunnerError(f"Expected float32 input, found {input_meta.dtype}")
+        if output_meta.dtype != "tensor(float)":
+            raise DetectionRunnerError(f"Expected float32 raw output, found {output_meta.dtype}")
+        if len(input_meta.shape) != 4:
+            raise DetectionRunnerError(f"Expected rank-4 image input, found {input_meta.shape}")
+        expected = ([1, 3, input_height, input_width] if input_layout == "NCHW"
+                    else [1, input_height, input_width, 3])
+        for axis, (actual, wanted) in enumerate(zip(input_meta.shape, expected, strict=True)):
+            if isinstance(actual, int) and actual > 0 and actual != wanted:
+                raise DetectionRunnerError(
+                    f"Model input axis {axis} is {actual}; "
+                    f"requested input contract requires {wanted}"
+                )
+        if len(output_meta.shape) != 3:
+            raise DetectionRunnerError(
+                f"YOLOv8 raw output must be rank 3; found {output_meta.shape}"
+            )
+        active_providers = list(session.active_providers)
+        if provider not in active_providers:
+            raise DetectionRunnerError(
+                f"Requested provider {provider} is not active; active providers: {active_providers}"
+            )
 
-    image_root_path = Path(image_root).expanduser().resolve(strict=True)
-    images = dataset["images"]
-    first = images[0]
-    first_path = (image_root_path / first["file_name"]).resolve(strict=True)
-    try:
-        first_path.relative_to(image_root_path)
-    except ValueError as exc:
-        raise DetectionRunnerError("Dataset image path escapes image root") from exc
-    warmup_tensor, _, _, _, _ = _image_tensor(
-        first_path, width=input_width, height=input_height, layout=input_layout,
-        color_order=color_order, scale=scale, mean=mean, std=std,
-        interpolation=interpolation, resize_mode=resize_mode,
-        pad_value=letterbox_pad_value,
-    )
-    for _ in range(warmup_runs):
-        session.run([output_meta.name], {input_meta.name: warmup_tensor})
-
-    predictions: list[dict[str, Any]] = []
-    latencies_ms: list[float] = []
-    for image in images:
-        image_path = (image_root_path / image["file_name"]).resolve(strict=True)
+        image_root_path = Path(image_root).expanduser().resolve(strict=True)
+        images = dataset["images"]
+        first = images[0]
+        first_path = (image_root_path / first["file_name"]).resolve(strict=True)
         try:
-            image_path.relative_to(image_root_path)
+            first_path.relative_to(image_root_path)
         except ValueError as exc:
             raise DetectionRunnerError("Dataset image path escapes image root") from exc
-        tensor, scale_x, scale_y, pad_x, pad_y = _image_tensor(
-            image_path, width=input_width, height=input_height, layout=input_layout,
+        warmup_tensor, _, _, _, _ = _image_tensor(
+            first_path, width=input_width, height=input_height, layout=input_layout,
             color_order=color_order, scale=scale, mean=mean, std=std,
             interpolation=interpolation, resize_mode=resize_mode,
             pad_value=letterbox_pad_value,
         )
-        raw_output: np.ndarray | None = None
-        for _ in range(repeats):
-            started = time.perf_counter()
-            raw_output = session.run([output_meta.name], {input_meta.name: tensor})[0]
-            latencies_ms.append((time.perf_counter() - started) * 1000.0)
-        if raw_output is None:
-            raise DetectionRunnerError("Detector produced no output")
-        original_width, original_height = image["width"], image["height"]
-        predictions.extend(decode_yolov8_raw_output(
-            raw_output, image_id=str(image["image_id"]), category_ids=category_ids,
-            original_width=original_width, original_height=original_height,
-            input_width=input_width, input_height=input_height, layout=layout,
-            score_threshold=score_threshold, iou_threshold=nms_iou_threshold,
-            max_detections=max_detections,
-            scale_x=scale_x, scale_y=scale_y, pad_x=pad_x, pad_y=pad_y,
-        ))
+        for _ in range(warmup_runs):
+            session.run([output_meta.name], {input_meta.name: warmup_tensor})
 
-    metrics = evaluate_detection_map(
-        dataset["ground_truth"],
-        predictions,
-        iou_threshold=metric_iou_threshold,
-        match_policy=match_policy,
-    )
-    coco_style_metrics = evaluate_detection_map_coco_style(
-        dataset["ground_truth"], predictions
-    )
-    mean_latency = float(np.mean(latencies_ms))
-    return {
-        "schema_version": "1.0",
-        "task": "object_detection",
-        "model": {
-            "path": model.name, "sha256": _sha256(model), "size_bytes": model.stat().st_size,
-            "input": {"name": input_meta.name, "shape": input_meta.shape,
-                      "layout": input_layout, "dtype": input_meta.type},
-            "output": {"name": output_meta.name, "shape": output_meta.shape,
-                       "layout": layout, "dtype": output_meta.type},
-        },
-        "dataset": {
-            "annotation_sha256": dataset["annotation_sha256"],
-            "image_count": dataset["image_count"],
-            "annotation_count": dataset["annotation_count"],
-            "image_manifest_sha256": hashlib.sha256(json.dumps(
-                [(item["image_id"], item["sha256"]) for item in images],
-                separators=(",", ":"), sort_keys=True,
-            ).encode()).hexdigest(),
-            "categories": dataset["categories"],
-        },
-        "runtime": {"onnxruntime_version": ort.__version__,
-                    "requested_provider": provider, "active_providers": active_providers},
-        "preprocessing": {
-            "method": resize_mode, "width": input_width, "height": input_height,
-            "letterbox_pad_value": letterbox_pad_value if resize_mode == "letterbox" else None,
-            "letterbox_alignment": "center" if resize_mode == "letterbox" else None,
-            "layout": input_layout, "color_order": color_order, "scale": scale,
-            "mean": list(mean), "std": list(std), "interpolation": interpolation,
-            "fingerprint": hashlib.sha256(json.dumps({
-                "width": input_width, "height": input_height, "layout": input_layout,
-                "color_order": color_order, "scale": scale, "mean": mean, "std": std,
-                "interpolation": interpolation, "resize_mode": resize_mode,
-                "letterbox_pad_value": letterbox_pad_value if resize_mode == "letterbox" else None,
+        predictions: list[dict[str, Any]] = []
+        latencies_ms: list[float] = []
+        for image in images:
+            image_path = (image_root_path / image["file_name"]).resolve(strict=True)
+            try:
+                image_path.relative_to(image_root_path)
+            except ValueError as exc:
+                raise DetectionRunnerError("Dataset image path escapes image root") from exc
+            tensor, scale_x, scale_y, pad_x, pad_y = _image_tensor(
+                image_path, width=input_width, height=input_height, layout=input_layout,
+                color_order=color_order, scale=scale, mean=mean, std=std,
+                interpolation=interpolation, resize_mode=resize_mode,
+                pad_value=letterbox_pad_value,
+            )
+            raw_output: np.ndarray | None = None
+            for _ in range(repeats):
+                started = time.perf_counter()
+                raw_output = session.run([output_meta.name], {input_meta.name: tensor})[0]
+                latencies_ms.append((time.perf_counter() - started) * 1000.0)
+            if raw_output is None:
+                raise DetectionRunnerError("Detector produced no output")
+            original_width, original_height = image["width"], image["height"]
+            predictions.extend(decode_yolov8_raw_output(
+                raw_output, image_id=str(image["image_id"]), category_ids=category_ids,
+                original_width=original_width, original_height=original_height,
+                input_width=input_width, input_height=input_height, layout=layout,
+                score_threshold=score_threshold, iou_threshold=nms_iou_threshold,
+                max_detections=max_detections,
+                scale_x=scale_x, scale_y=scale_y, pad_x=pad_x, pad_y=pad_y,
+            ))
+
+        metrics = evaluate_detection_map(
+            dataset["ground_truth"],
+            predictions,
+            iou_threshold=metric_iou_threshold,
+            match_policy=match_policy,
+        )
+        coco_style_metrics = evaluate_detection_map_coco_style(
+            dataset["ground_truth"], predictions
+        )
+        mean_latency = float(np.mean(latencies_ms))
+        return {
+            "schema_version": "1.0",
+            "task": "object_detection",
+            "model": {
+                "path": model.name, "sha256": _sha256(model), "size_bytes": model.stat().st_size,
+                "input": {"name": input_meta.name, "shape": input_meta.shape,
+                          "layout": input_layout, "dtype": input_meta.dtype},
+                "output": {"name": output_meta.name, "shape": output_meta.shape,
+                           "layout": layout, "dtype": output_meta.dtype},
+            },
+            "dataset": {
+                "annotation_sha256": dataset["annotation_sha256"],
+                "image_count": dataset["image_count"],
+                "annotation_count": dataset["annotation_count"],
+                "image_manifest_sha256": hashlib.sha256(json.dumps(
+                    [(item["image_id"], item["sha256"]) for item in images],
+                    separators=(",", ":"), sort_keys=True,
+                ).encode()).hexdigest(),
+                "categories": dataset["categories"],
+            },
+            "runtime": {
+                "name": adapter.runtime_name,
+                "version": session.runtime_version,
+                "onnxruntime_version": (
+                    session.runtime_version if adapter.runtime_name == "onnxruntime" else None
+                ),
+                "requested_provider": provider,
+                "active_providers": active_providers,
+            },
+            "preprocessing": {
+                "method": resize_mode, "width": input_width, "height": input_height,
+                "letterbox_pad_value": (
+                    letterbox_pad_value if resize_mode == "letterbox" else None
+                ),
                 "letterbox_alignment": "center" if resize_mode == "letterbox" else None,
-            }, sort_keys=True).encode()).hexdigest(),
-        },
-        "decoder": {"name": "yolov8_raw", "layout": layout,
-                    "category_ids_in_model_order": category_ids,
-                    "score_threshold": score_threshold, "nms_iou_threshold": nms_iou_threshold,
-                    "match_policy": match_policy, "max_detections": max_detections},
-        "metrics": metrics,
-        "coco_style_metrics": coco_style_metrics,
-        "benchmark": {
-            "measurement": "synchronous session.run per image; preprocessing excluded",
-            "warmup_runs": warmup_runs, "repeats_per_image": repeats,
-            "timed_invocations": len(latencies_ms),
-            "mean_latency_ms": mean_latency,
-            "p50_latency_ms": _percentile(latencies_ms, 50),
-            "p95_latency_ms": _percentile(latencies_ms, 95),
-            "p99_latency_ms": _percentile(latencies_ms, 99),
-            "throughput_images_per_second": 1000.0 / mean_latency if mean_latency > 0 else None,
-        },
-        "prediction_count": len(predictions),
-        "limitations": [
-            "Only a single-input, single-output float32 YOLOv8 raw detection export is supported.",
-            (
-                "The declared output layout, class-channel order and post-sigmoid score "
-                "contract must be verified against the exact export."
-            ),
-            (
-                "The selected stretch or centered letterbox resize policy must match "
-                "the exact model export contract."
-            ),
-            "QCA COCO-style AP/AR summaries are reported; they are not full COCOeval parity.",
-            (
-                "Latency excludes image decoding and preprocessing; throughput is "
-                "single-stream session.run throughput."
-            ),
-            (
-                "Only the selected execution provider is requested; provider assignment "
-                "must be inspected before hardware claims."
-            ),
-        ],
-    }
+                "layout": input_layout, "color_order": color_order, "scale": scale,
+                "mean": list(mean), "std": list(std), "interpolation": interpolation,
+                "fingerprint": hashlib.sha256(json.dumps({
+                    "width": input_width, "height": input_height, "layout": input_layout,
+                    "color_order": color_order, "scale": scale, "mean": mean, "std": std,
+                    "interpolation": interpolation, "resize_mode": resize_mode,
+                    "letterbox_pad_value": (
+                        letterbox_pad_value if resize_mode == "letterbox" else None
+                    ),
+                    "letterbox_alignment": "center" if resize_mode == "letterbox" else None,
+                }, sort_keys=True).encode()).hexdigest(),
+            },
+            "decoder": {"name": "yolov8_raw", "layout": layout,
+                        "category_ids_in_model_order": category_ids,
+                        "score_threshold": score_threshold, "nms_iou_threshold": nms_iou_threshold,
+                        "match_policy": match_policy, "max_detections": max_detections},
+            "metrics": metrics,
+            "coco_style_metrics": coco_style_metrics,
+            "benchmark": {
+                "measurement": "synchronous runtime session.run per image; preprocessing excluded",
+                "warmup_runs": warmup_runs, "repeats_per_image": repeats,
+                "timed_invocations": len(latencies_ms),
+                "mean_latency_ms": mean_latency,
+                "p50_latency_ms": _percentile(latencies_ms, 50),
+                "p95_latency_ms": _percentile(latencies_ms, 95),
+                "p99_latency_ms": _percentile(latencies_ms, 99),
+                "throughput_images_per_second": 1000.0 / mean_latency if mean_latency > 0 else None,
+            },
+            "prediction_count": len(predictions),
+            "limitations": [
+                (
+                    "Only a single-input, single-output float32 YOLOv8 raw detection "
+                    "export is supported."
+                ),
+                (
+                    "The declared output layout, class-channel order and post-sigmoid score "
+                    "contract must be verified against the exact export."
+                ),
+                (
+                    "The selected stretch or centered letterbox resize policy must match "
+                    "the exact model export contract."
+                ),
+                "QCA COCO-style AP/AR summaries are reported; they are not full COCOeval parity.",
+                (
+                    "Latency excludes image decoding and preprocessing; throughput is "
+                    "single-stream session.run throughput."
+                ),
+                (
+                    "Only the selected execution provider is requested; provider assignment "
+                    "must be inspected before hardware claims."
+                ),
+            ],
+        }
 
 
 def evaluate_yolov8_onnx_pair(
