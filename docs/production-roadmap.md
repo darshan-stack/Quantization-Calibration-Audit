@@ -62,6 +62,8 @@
 2. **Richer detection policies**
    - Additional detector-specific resize/augmentation contracts and broader
      COCO evaluation semantics, each with adapter-specific reference fixtures.
+   - [x] Add an optional pycocotools.COCOeval reference regression for the shared
+     all-area bbox AP/AP50/AP75 subset; this is not a full parity claim.
 
 ## Explicit non-goals
 
