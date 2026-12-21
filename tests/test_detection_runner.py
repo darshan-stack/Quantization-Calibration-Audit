@@ -186,3 +186,24 @@ def test_runner_rejects_global_optimal_matching_for_ap(tmp_path, monkeypatch):
         evaluate_yolov8_onnx_detection(
             model, annotations, image_root, **{**_kwargs(), "match_policy": "optimal"}
         )
+
+
+
+def test_report_contains_explicit_deterministic_preprocessing_contract(tmp_path, monkeypatch):
+    model, _, annotations, image_root = _fixtures(tmp_path, monkeypatch)
+    result = evaluate_yolov8_onnx_detection(
+        model, annotations, image_root, **_kwargs()
+    )
+    contract = result["preprocessing"]
+    assert contract["augmentation_policy"] == "none"
+    assert contract["deterministic"] is True
+    assert len(contract["fingerprint"]) == 64
+
+
+def test_runner_rejects_stochastic_augmentation_policy(tmp_path, monkeypatch):
+    model, _, annotations, image_root = _fixtures(tmp_path, monkeypatch)
+    with pytest.raises(DetectionRunnerError, match="augmentation_policy"):
+        evaluate_yolov8_onnx_detection(
+            model, annotations, image_root,
+            **{**_kwargs(), "augmentation_policy": "random_horizontal_flip"},
+        )
