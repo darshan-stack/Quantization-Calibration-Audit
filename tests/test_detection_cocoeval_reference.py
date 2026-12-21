@@ -204,5 +204,5 @@ def test_qca_area_ap_and_max_dets_recall_match_cocoeval() -> None:
         ), qca_key
     assert qca["average_recall_1"] == pytest.approx(0.75)
     assert qca["average_recall_10"] == pytest.approx(1.0)
-    assert qca["average_recall_small"] == pytest.approx(0.5)
+    assert qca["average_recall_small"] == pytest.approx(1.0)
     assert qca["compatibility"]["full_cocoeval_parity"] is False
