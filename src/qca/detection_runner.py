@@ -317,7 +317,9 @@ def evaluate_yolov8_onnx_detection(
                     "width": input_width, "height": input_height, "layout": input_layout,
                     "color_order": color_order, "scale": scale, "mean": mean, "std": std,
                     "interpolation": interpolation, "resize_mode": resize_mode,
-                    "letterbox_pad_value": letterbox_pad_value if resize_mode == "letterbox" else None,
+                    "letterbox_pad_value": (
+                        letterbox_pad_value if resize_mode == "letterbox" else None
+                    ),
                     "letterbox_alignment": "center" if resize_mode == "letterbox" else None,
                 }, sort_keys=True).encode()).hexdigest(),
             },
