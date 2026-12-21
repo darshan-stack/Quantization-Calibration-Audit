@@ -80,3 +80,67 @@ def test_nonfinite_output_rejected():
 
 def test_low_confidence_returns_empty():
     assert _decode([[50, 50, 20, 10, 0.1, 0.2]]) == []
+
+
+
+def test_nms_equal_scores_preserve_original_candidate_order():
+    boxes = np.asarray([[0, 0, 10, 10], [1, 1, 9, 9]], dtype=float)
+    kept = class_aware_nms(
+        boxes, np.asarray([0.9, 0.9]), np.asarray([1, 1])
+    )
+    assert kept.tolist() == [0]
+
+
+def test_nms_respects_global_max_detections_cap():
+    boxes = np.asarray(
+        [[0, 0, 5, 5], [10, 10, 15, 15], [20, 20, 25, 25]],
+        dtype=float,
+    )
+    kept = class_aware_nms(
+        boxes,
+        np.asarray([0.7, 0.9, 0.8]),
+        np.asarray([1, 1, 1]),
+        max_detections=2,
+    )
+    assert kept.tolist() == [1, 2]
+
+
+def test_decoder_clips_partial_boxes_and_drops_boxes_outside_image():
+    result = _decode(
+        [
+            [0, 50, 20, 20, 0.9, 0.1],
+            [-20, 50, 10, 10, 0.8, 0.2],
+        ],
+    )
+    assert len(result) == 1
+    assert result[0]["box"] == [0.0, 40.0, 10.0, 60.0]
+
+
+def test_decoder_rejects_batch_size_greater_than_one():
+    output = np.zeros((2, 6, 1), dtype=np.float32)
+    with pytest.raises(DetectorOutputError, match="batch size 1"):
+        decode_yolov8_raw_output(
+            output,
+            image_id="x",
+            category_ids=[10, 20],
+            original_width=100,
+            original_height=100,
+            input_width=100,
+            input_height=100,
+            layout="BCN",
+        )
+
+
+def test_decoder_accepts_empty_candidate_tensor():
+    output = np.empty((1, 6, 0), dtype=np.float32)
+    result = decode_yolov8_raw_output(
+        output,
+        image_id="x",
+        category_ids=[10, 20],
+        original_width=100,
+        original_height=100,
+        input_width=100,
+        input_height=100,
+        layout="BCN",
+    )
+    assert result == []
