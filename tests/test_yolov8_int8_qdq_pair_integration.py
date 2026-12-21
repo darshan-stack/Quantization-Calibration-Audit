@@ -19,7 +19,7 @@ def _write_detector(path, *, quantized: bool):
         "detections", TensorProto.FLOAT, [1, 6, 1]
     )
     candidate = np.asarray(
-        [[[16.0], [16.0], [8.0], [8.0], [0.9], [0.1]]], dtype=np.float32
+        [[[16.0], [16.0], [8.0], [8.0], [1.0], [0.0]]], dtype=np.float32
     )
     initializers = [
         numpy_helper.from_array(np.asarray([2, 3], dtype=np.int64), "spatial_axes"),
@@ -39,7 +39,7 @@ def _write_detector(path, *, quantized: bool):
         initializers.extend(
             [
                 numpy_helper.from_array(candidate, "raw_candidate"),
-                numpy_helper.from_array(np.asarray(0.01, dtype=np.float32), "scale"),
+                numpy_helper.from_array(np.asarray(0.25, dtype=np.float32), "scale"),
                 numpy_helper.from_array(np.asarray(0, dtype=np.int8), "zero_point"),
             ]
         )
