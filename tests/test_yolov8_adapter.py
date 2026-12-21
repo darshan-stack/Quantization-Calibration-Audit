@@ -82,7 +82,6 @@ def test_low_confidence_returns_empty():
     assert _decode([[50, 50, 20, 10, 0.1, 0.2]]) == []
 
 
-
 def test_nms_equal_scores_preserve_original_candidate_order():
     boxes = np.asarray([[0, 0, 10, 10], [1, 1, 9, 9]], dtype=float)
     kept = class_aware_nms(
@@ -144,3 +143,60 @@ def test_decoder_accepts_empty_candidate_tensor():
         layout="BCN",
     )
     assert result == []
+
+
+@pytest.mark.parametrize("layout", ["BNC", "BCN"])
+def test_yolov5_objectness_output_is_rejected_for_yolov8_contract(layout):
+    """YOLOv8 contract is 4 box channels + C class scores, no objectness."""
+    output = (
+        np.zeros((1, 1, 7), dtype=np.float32)
+        if layout == "BNC"
+        else np.zeros((1, 7, 1), dtype=np.float32)
+    )
+    with pytest.raises(DetectorOutputError, match="6 channels"):
+        decode_yolov8_raw_output(
+            output,
+            image_id="x",
+            category_ids=[10, 20],
+            original_width=100,
+            original_height=100,
+            input_width=100,
+            input_height=100,
+            layout=layout,
+        )
+
+
+@pytest.mark.parametrize("layout", ["BNC", "BCN"])
+def test_yolov8_export_contract_rejects_wrong_rank(layout):
+    output = np.zeros((6,), dtype=np.float32)
+    with pytest.raises(DetectorOutputError, match="rank 2 or rank 3"):
+        decode_yolov8_raw_output(
+            output,
+            image_id="x",
+            category_ids=[10, 20],
+            original_width=100,
+            original_height=100,
+            input_width=100,
+            input_height=100,
+            layout=layout,
+        )
+
+
+@pytest.mark.parametrize(
+    ("scale_x", "scale_y"),
+    [(0.0, 1.0), (-1.0, 1.0), (1.0, float("inf"))],
+)
+def test_invalid_preprocessing_transform_is_rejected(scale_x, scale_y):
+    with pytest.raises(DetectorOutputError, match="positive scales"):
+        _decode(
+            [[50, 50, 20, 10, 0.9, 0.1]],
+            scale_x=scale_x,
+            scale_y=scale_y,
+        )
+
+
+@pytest.mark.parametrize("class_scores", [[0.0, 1.0], [1.0, 0.0]])
+def test_post_sigmoid_score_boundaries_are_accepted(class_scores):
+    result = _decode([[50, 50, 20, 10, *class_scores]])
+    assert len(result) == 1
+    assert result[0]["score"] in {0.0, 1.0}
