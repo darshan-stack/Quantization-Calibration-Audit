@@ -11,6 +11,7 @@ from typing import Any
 
 import numpy as np
 
+from qca.calibration import DeterministicCalibrationDataReader
 from qca.config import AuditConfig
 from qca.detection_dataset import load_coco_detection_dataset
 from qca.detection_runner import evaluate_yolov8_onnx_pair
@@ -26,7 +27,7 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-class DetectionCalibrationReader:
+class DetectionCalibrationReader(DeterministicCalibrationDataReader):
     """Deterministic rewindable reader over a COCO image partition only."""
 
     def __init__(
