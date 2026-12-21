@@ -187,7 +187,9 @@ def evaluate_yolov8_onnx_detection(
             raise DetectionRunnerError(f"Expected exactly one model output; found {len(outputs)}")
         input_meta, output_meta = inputs[0], outputs[0]
         if input_name is not None and input_name != input_meta.name:
-            raise DetectionRunnerError(f"input_name {input_name!r} does not match {input_meta.name!r}")
+            raise DetectionRunnerError(
+                f"input_name {input_name!r} does not match {input_meta.name!r}"
+            )
         if output_name is not None and output_name != output_meta.name:
             raise DetectionRunnerError(
                 f"output_name {output_name!r} does not match {output_meta.name!r}"
@@ -203,7 +205,8 @@ def evaluate_yolov8_onnx_detection(
         for axis, (actual, wanted) in enumerate(zip(input_meta.shape, expected, strict=True)):
             if isinstance(actual, int) and actual > 0 and actual != wanted:
                 raise DetectionRunnerError(
-                    f"Model input axis {axis} is {actual}; requested input contract requires {wanted}"
+                    f"Model input axis {axis} is {actual}; "
+                    f"requested input contract requires {wanted}"
                 )
         if len(output_meta.shape) != 3:
             raise DetectionRunnerError(
@@ -304,7 +307,9 @@ def evaluate_yolov8_onnx_detection(
             },
             "preprocessing": {
                 "method": resize_mode, "width": input_width, "height": input_height,
-                "letterbox_pad_value": letterbox_pad_value if resize_mode == "letterbox" else None,
+                "letterbox_pad_value": (
+                    letterbox_pad_value if resize_mode == "letterbox" else None
+                ),
                 "letterbox_alignment": "center" if resize_mode == "letterbox" else None,
                 "layout": input_layout, "color_order": color_order, "scale": scale,
                 "mean": list(mean), "std": list(std), "interpolation": interpolation,
@@ -334,7 +339,10 @@ def evaluate_yolov8_onnx_detection(
             },
             "prediction_count": len(predictions),
             "limitations": [
-                "Only a single-input, single-output float32 YOLOv8 raw detection export is supported.",
+                (
+                    "Only a single-input, single-output float32 YOLOv8 raw detection "
+                    "export is supported."
+                ),
                 (
                     "The declared output layout, class-channel order and post-sigmoid score "
                     "contract must be verified against the exact export."
