@@ -2,13 +2,11 @@
 import json
 
 import numpy as np
+import onnx
+import onnxruntime
 import pytest
-from PIL import Image
-
-onnx = pytest.importorskip("onnx")
-onnxruntime = pytest.importorskip("onnxruntime")
-
 from onnx import TensorProto, helper, numpy_helper
+from PIL import Image
 
 from qca.detection_runner import (
     evaluate_yolov8_onnx_detection,
@@ -41,7 +39,7 @@ def _write_detector(path, *, doc_string: str) -> None:
     ]
     nodes = [
         helper.make_node(
-            "ReduceMean", ["images", "spatial_axes"], ["pooled"], keepdims=0
+            "ReduceMean", ["images"], ["pooled"], axes=[2, 3], keepdims=0
         ),
         helper.make_node("Mul", ["pooled", "zero"], ["zeroed"]),
         helper.make_node(
