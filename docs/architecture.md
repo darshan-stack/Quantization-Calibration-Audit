@@ -70,3 +70,12 @@ registration. Observed provider event counts are trace events, not unique graph
 nodes, utilization percentages, or proof of device-wide performance. A CPU
 provider registered as a fallback is reported separately from CPU node events
 actually observed in the trace.
+
+## Runtime adapter boundary
+
+Inference engines are accessed through `qca.runtime_adapters`. The runtime-neutral
+session protocol exposes metadata, provider identity, synchronous inference and
+an explicit profiling lifecycle. The initial ONNX Runtime adapter owns ORT session
+creation and thread/profiling configuration. Evaluators retain task semantics and
+provenance; quantization backends remain separate. ORT trace parsing and NVML
+telemetry remain explicitly runtime-specific evidence.
