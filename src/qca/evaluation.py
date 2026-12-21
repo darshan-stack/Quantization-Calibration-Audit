@@ -594,7 +594,7 @@ def evaluate_classifier(
                 "intra_op_num_threads": intra_op_num_threads,
                 "inter_op_num_threads": inter_op_num_threads,
                 "thread_count_semantics": (
-                    "0 delegates thread-count selection to the selected runtime."
+                    "0 delegates thread-count selection to ONNX Runtime."
                 ),
             },
             "sample_count": len(records),
