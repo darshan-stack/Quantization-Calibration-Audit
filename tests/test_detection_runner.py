@@ -84,6 +84,9 @@ def test_evaluates_single_detector_and_reports_provenance(tmp_path, monkeypatch)
     assert result["coco_style_metrics"]["map_50_95"] == 1.0
     assert result["benchmark"]["timed_invocations"] == 2
     assert result["runtime"]["active_providers"] == ["CPUExecutionProvider"]
+    assert result["runtime"]["name"] == "onnxruntime"
+    assert result["runtime"]["version"] == "test-ort"
+    assert result["runtime"]["onnxruntime_version"] == "test-ort"
     assert result["model"]["sha256"]
     assert result["dataset"]["annotation_sha256"]
 

@@ -43,5 +43,8 @@ compatible. Existing classification metrics and report fields are preserved,
 with runtime name/version added to the runtime profile. ORT trace parsing
 remains explicitly ORT-specific.
 
-Detection evaluation still uses its existing session path, and no non-ORT
-runtime is claimed as supported.
+The YOLOv8 detection runner also accepts the additive
+`runtime_adapter=...` argument and defaults to `ONNXRuntimeAdapter`. Model
+metadata, provider registration, inference calls and session cleanup flow
+through the shared contract. Its YOLOv8 decoding and COCO metric semantics
+remain task-specific. No non-ORT runtime is claimed as supported.
