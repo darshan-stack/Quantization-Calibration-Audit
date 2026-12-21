@@ -82,6 +82,16 @@ class ONNXRuntimeAdapter:
     def runtime_name(self) -> str:
         return "onnxruntime"
 
+    @property
+    def available_providers(self) -> tuple[str, ...]:
+        try:
+            import onnxruntime as ort
+        except ImportError as exc:
+            raise RuntimeSessionError(
+                "Install the ONNX extra: pip install -e '.[onnx]'"
+            ) from exc
+        return tuple(ort.get_available_providers())
+
     def create_session(
         self, model_path: str | Path, config: RuntimeSessionConfig
     ) -> _ONNXRuntimeSession:

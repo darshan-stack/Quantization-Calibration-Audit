@@ -79,6 +79,9 @@ class RuntimeAdapter(Protocol):
     @property
     def runtime_name(self) -> str: ...
 
+    @property
+    def available_providers(self) -> tuple[str, ...]: ...
+
     def create_session(
         self, model_path: str | Path, config: RuntimeSessionConfig
     ) -> RuntimeSession: ...

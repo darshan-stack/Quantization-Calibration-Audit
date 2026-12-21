@@ -16,6 +16,7 @@ import numpy as np
 from qca.calibration import ImagePreprocessing, preprocess_image
 from qca.datasets import DatasetManifest
 from qca.metrics import accuracy_drop, exact_mcnemar_pvalue, latency_summary, wilson_interval
+from qca.runtime_adapters import ONNXRuntimeAdapter, RuntimeAdapter, RuntimeSessionConfig
 
 try:
     import psutil
@@ -351,7 +352,9 @@ class _AcceleratorMonitor:
         }
 
 
-def _collect_runtime_profile() -> dict[str, Any]:
+def _collect_runtime_profile(
+    available_providers: list[str] | None = None,
+) -> dict[str, Any]:
     """Collect runtime profiling data including memory and hardware fingerprints."""
     profile: dict[str, Any] = {
         "collection_timestamp": time.time(),
@@ -371,7 +374,7 @@ def _collect_runtime_profile() -> dict[str, Any]:
             "machine": platform.machine(),
         },
         "providers": {
-            "available": [],
+            "available": list(available_providers or []),
             "active": [],
         },
     }
@@ -390,13 +393,6 @@ def _collect_runtime_profile() -> dict[str, Any]:
         except Exception:
             pass
 
-    # Try to collect ONNX Runtime provider info
-    try:
-        import onnxruntime as ort
-        profile["providers"]["available"] = ort.get_available_providers()
-    except Exception:
-        pass
-
     return profile
 
 
@@ -413,6 +409,7 @@ def evaluate_classifier(
     intra_op_num_threads: int = 0,
     inter_op_num_threads: int = 0,
     profile_output_prefix: str | Path | None = None,
+    runtime_adapter: RuntimeAdapter | None = None,
 ) -> dict[str, Any]:
     """Evaluate top-1 classification and report per-invocation latency distribution.
 
@@ -434,31 +431,26 @@ def evaluate_classifier(
     if any(sample.label is None for sample in records):
         raise ValueError(f"Every {split} sample must have a label")
 
-    try:
-        import onnxruntime as ort
-    except ImportError as exc:
-        raise RuntimeError("Install the ONNX extra: pip install -e '.[onnx]'") from exc
-
-    session_options = ort.SessionOptions()
-    session_options.intra_op_num_threads = intra_op_num_threads
-    session_options.inter_op_num_threads = inter_op_num_threads
-    if profile_output_prefix is not None:
-        session_options.enable_profiling = True
-        session_options.profile_file_prefix = str(profile_output_prefix)
-    session = ort.InferenceSession(str(model), sess_options=session_options, providers=[provider])
-    providers_used = session.get_providers()
-    if not providers_used or providers_used[0] != provider:
-        raise RuntimeError(
-            f"Requested provider {provider!r} was not selected; active providers: {providers_used}"
-        )
-
-    inputs = {item.name: item for item in session.get_inputs()}
+    adapter = runtime_adapter or ONNXRuntimeAdapter()
+    session = adapter.create_session(
+        model,
+        RuntimeSessionConfig(
+            provider=provider,
+            intra_op_num_threads=intra_op_num_threads,
+            inter_op_num_threads=inter_op_num_threads,
+            profile_output_prefix=(
+                Path(profile_output_prefix) if profile_output_prefix is not None else None
+            ),
+        ),
+    )
+    providers_used = list(session.active_providers)
+    inputs = {item.name: item for item in session.inputs}
     if set(inputs) != {preprocessing.input_name}:
         raise ValueError(
             "Classifier evaluator requires exactly one model input matching "
             f"{preprocessing.input_name!r}; model inputs: {sorted(inputs)}"
         )
-    outputs = session.get_outputs()
+    outputs = session.outputs
     if len(outputs) != 1:
         raise ValueError(f"Classifier evaluator requires one output; model has {len(outputs)}")
 
@@ -554,19 +546,33 @@ def evaluate_classifier(
         for name, values in sorted(slice_buckets.items())
     }
     summary = latency_summary(invocation_latencies_ms)
-    runtime_profile: dict[str, Any] = _collect_runtime_profile()
-    available_providers = list(runtime_profile["providers"]["available"])
+    available_providers = list(adapter.available_providers)
+    runtime_profile: dict[str, Any] = _collect_runtime_profile(available_providers)
+    runtime_profile["runtime"] = {
+        "name": adapter.runtime_name,
+        "version": session.runtime_version,
+    }
     runtime_profile["providers"]["active"] = providers_used  # Legacy alias; registration only.
     runtime_profile["providers"]["session_registered"] = providers_used
     runtime_profile["accelerator"] = accelerator_profile
     trace: dict[str, Any] | None = None
     if profile_output_prefix is not None:
-        trace = _summarize_runtime_profile(session.end_profiling())
+        if not session.supports_profiling:
+            raise RuntimeError(
+                f"Runtime adapter {adapter.runtime_name!r} does not support profiling"
+            )
+        profile_path = session.end_profiling()
+        if profile_path is None:
+            raise RuntimeError(
+                f"Runtime adapter {adapter.runtime_name!r} did not return a profile path"
+            )
+        trace = _summarize_runtime_profile(profile_path)
         runtime_profile = {**trace, **runtime_profile, "ort_trace": trace}
     provider_execution = _provider_execution_evidence(
         provider, available_providers, providers_used, trace
     )
     runtime_profile["providers"]["execution_evidence"] = provider_execution
+    session.close()
     return {
         "model_sha256": _sha256(model),
         "model_size_bytes": model.stat().st_size,
@@ -581,7 +587,9 @@ def evaluate_classifier(
         "session_options": {
             "intra_op_num_threads": intra_op_num_threads,
             "inter_op_num_threads": inter_op_num_threads,
-            "thread_count_semantics": "0 delegates thread-count selection to ONNX Runtime.",
+            "thread_count_semantics": (
+                "0 delegates thread-count selection to the selected runtime."
+            ),
         },
         "sample_count": len(records),
         "top1_accuracy": correct / len(records),
@@ -600,13 +608,13 @@ def evaluate_classifier(
         "and warmup are excluded; percentiles are over individual invocation durations.",
         "measurement_scope": "model_only",
         "measurement_scope_description": (
-            "Latency measured is ONNX Runtime session.run wall-clock time only. "
+            "Latency measured is synchronous runtime session.run wall-clock time only. "
             "Image decoding, preprocessing, data transfer, and application overhead are excluded. "
             "This is not an end-to-end pipeline latency measurement."
         ),
         "runtime_profile": runtime_profile,
         "measurement_note": (
-            "Per-invocation model-call wall-clock latency on the selected ONNX Runtime "
+            "Per-invocation model-call wall-clock latency on the selected runtime "
             "provider; excludes preprocessing and is not a hard real-time, power, or "
             "sensor-to-actuator measurement. This is a model-only latency measurement; "
             "end-to-end latency including preprocessing, I/O, and application logic will be higher."
