@@ -22,7 +22,7 @@ class _Session:
         return [SimpleNamespace(name="images", shape=[1, 3, 2, 2])]
 
     def get_outputs(self):
-        return [SimpleNamespace(name="scores")]
+        return [SimpleNamespace(name="scores", shape=[1, 2])]
 
     def run(self, _outputs, _inputs):
         return [np.asarray([[0.9, 0.1]], dtype=np.float32)]
