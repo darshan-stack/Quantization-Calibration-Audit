@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import hashlib
-from contextlib import closing
 import json
 import math
 import os
 import platform
 import time
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
