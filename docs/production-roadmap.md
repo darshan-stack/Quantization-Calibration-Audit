@@ -64,6 +64,9 @@
      COCO evaluation semantics, each with adapter-specific reference fixtures.
    - [x] Add an optional pycocotools.COCOeval reference regression for the shared
      all-area bbox AP/AP50/AP75 subset; this is not a full parity claim.
+   - [x] Introduce immutable, fingerprinted YOLOv8 preprocessing contracts for
+     resize, interpolation, channel order, normalization and deterministic
+     evaluation; stochastic augmentation remains explicitly unsupported.
 
 ## Explicit non-goals
 

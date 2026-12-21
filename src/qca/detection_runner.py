@@ -16,6 +16,7 @@ from qca.detection_evaluation import (
     evaluate_detection_map,
     evaluate_detection_map_coco_style,
 )
+from qca.detector_adapters.preprocessing import DetectionPreprocessingContract
 from qca.detector_adapters.yolov8 import decode_yolov8_raw_output
 from qca.runtime_adapters import (
     ONNXRuntimeAdapter,
@@ -122,6 +123,7 @@ def evaluate_yolov8_onnx_detection(
     interpolation: str = "bilinear",
     resize_mode: str = "stretch",
     letterbox_pad_value: int = 114,
+    augmentation_policy: str = "none",
     score_threshold: float = 0.25,
     nms_iou_threshold: float = 0.45,
     metric_iou_threshold: float = 0.5,
@@ -157,6 +159,10 @@ def evaluate_yolov8_onnx_detection(
         raise DetectionRunnerError("resize_mode must be stretch or letterbox")
     if type(letterbox_pad_value) is not int or not 0 <= letterbox_pad_value <= 255:
         raise DetectionRunnerError("letterbox_pad_value must be an integer in [0, 255]")
+    if augmentation_policy != "none":
+        raise DetectionRunnerError(
+            "augmentation_policy must be 'none' for deterministic detection evaluation"
+        )
     if input_width < 1 or input_height < 1 or warmup_runs < 0 or repeats < 1:
         raise DetectionRunnerError("Input dimensions/repeats are invalid")
     if not math.isfinite(scale) or scale <= 0:
@@ -166,6 +172,12 @@ def evaluate_yolov8_onnx_detection(
     if any(value <= 0 for value in std):
         raise DetectionRunnerError("std values must be positive")
 
+    preprocessing_contract = DetectionPreprocessingContract(
+        width=input_width, height=input_height, layout=input_layout,
+        color_order=color_order, scale=scale, mean=mean, std=std,
+        interpolation=interpolation, resize_mode=resize_mode,
+        pad_value=letterbox_pad_value, augmentation_policy=augmentation_policy,
+    )
     dataset = load_coco_detection_dataset(annotation_path, image_root)
     dataset_categories = {item["class_id"] for item in dataset["categories"]}
     if len(category_ids) != len(set(category_ids)) or set(category_ids) != dataset_categories:
@@ -226,12 +238,7 @@ def evaluate_yolov8_onnx_detection(
             first_path.relative_to(image_root_path)
         except ValueError as exc:
             raise DetectionRunnerError("Dataset image path escapes image root") from exc
-        warmup_tensor, _, _, _, _ = _image_tensor(
-            first_path, width=input_width, height=input_height, layout=input_layout,
-            color_order=color_order, scale=scale, mean=mean, std=std,
-            interpolation=interpolation, resize_mode=resize_mode,
-            pad_value=letterbox_pad_value,
-        )
+        warmup_tensor, _, _, _, _ = preprocessing_contract.preprocess(first_path)
         for _ in range(warmup_runs):
             session.run([output_meta.name], {input_meta.name: warmup_tensor})
 
@@ -243,11 +250,8 @@ def evaluate_yolov8_onnx_detection(
                 image_path.relative_to(image_root_path)
             except ValueError as exc:
                 raise DetectionRunnerError("Dataset image path escapes image root") from exc
-            tensor, scale_x, scale_y, pad_x, pad_y = _image_tensor(
-                image_path, width=input_width, height=input_height, layout=input_layout,
-                color_order=color_order, scale=scale, mean=mean, std=std,
-                interpolation=interpolation, resize_mode=resize_mode,
-                pad_value=letterbox_pad_value,
+            tensor, scale_x, scale_y, pad_x, pad_y = preprocessing_contract.preprocess(
+                image_path
             )
             raw_output: np.ndarray | None = None
             for _ in range(repeats):
@@ -305,24 +309,7 @@ def evaluate_yolov8_onnx_detection(
                 "requested_provider": provider,
                 "active_providers": active_providers,
             },
-            "preprocessing": {
-                "method": resize_mode, "width": input_width, "height": input_height,
-                "letterbox_pad_value": (
-                    letterbox_pad_value if resize_mode == "letterbox" else None
-                ),
-                "letterbox_alignment": "center" if resize_mode == "letterbox" else None,
-                "layout": input_layout, "color_order": color_order, "scale": scale,
-                "mean": list(mean), "std": list(std), "interpolation": interpolation,
-                "fingerprint": hashlib.sha256(json.dumps({
-                    "width": input_width, "height": input_height, "layout": input_layout,
-                    "color_order": color_order, "scale": scale, "mean": mean, "std": std,
-                    "interpolation": interpolation, "resize_mode": resize_mode,
-                    "letterbox_pad_value": (
-                        letterbox_pad_value if resize_mode == "letterbox" else None
-                    ),
-                    "letterbox_alignment": "center" if resize_mode == "letterbox" else None,
-                }, sort_keys=True).encode()).hexdigest(),
-            },
+            "preprocessing": preprocessing_contract.to_dict(),
             "decoder": {"name": "yolov8_raw", "layout": layout,
                         "category_ids_in_model_order": category_ids,
                         "score_threshold": score_threshold, "nms_iou_threshold": nms_iou_threshold,
@@ -350,8 +337,8 @@ def evaluate_yolov8_onnx_detection(
                     "contract must be verified against the exact export."
                 ),
                 (
-                    "The selected stretch or centered letterbox resize policy must match "
-                    "the exact model export contract."
+                    "The selected preprocessing contract must match the exact model export; "
+                    "stochastic augmentation is disabled for evaluation."
                 ),
                 "QCA COCO-style AP/AR summaries are reported; they are not full COCOeval parity.",
                 (
