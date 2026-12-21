@@ -8,6 +8,7 @@ import math
 import os
 import platform
 import time
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,7 @@ import numpy as np
 from qca.calibration import ImagePreprocessing, preprocess_image
 from qca.datasets import DatasetManifest
 from qca.metrics import accuracy_drop, exact_mcnemar_pvalue, latency_summary, wilson_interval
+from qca.runtime_adapters import ONNXRuntimeAdapter, RuntimeAdapter, RuntimeSessionConfig
 
 try:
     import psutil
@@ -351,7 +353,9 @@ class _AcceleratorMonitor:
         }
 
 
-def _collect_runtime_profile() -> dict[str, Any]:
+def _collect_runtime_profile(
+    available_providers: list[str] | None = None,
+) -> dict[str, Any]:
     """Collect runtime profiling data including memory and hardware fingerprints."""
     profile: dict[str, Any] = {
         "collection_timestamp": time.time(),
@@ -371,7 +375,7 @@ def _collect_runtime_profile() -> dict[str, Any]:
             "machine": platform.machine(),
         },
         "providers": {
-            "available": [],
+            "available": list(available_providers or []),
             "active": [],
         },
     }
@@ -390,13 +394,6 @@ def _collect_runtime_profile() -> dict[str, Any]:
         except Exception:
             pass
 
-    # Try to collect ONNX Runtime provider info
-    try:
-        import onnxruntime as ort
-        profile["providers"]["available"] = ort.get_available_providers()
-    except Exception:
-        pass
-
     return profile
 
 
@@ -413,6 +410,7 @@ def evaluate_classifier(
     intra_op_num_threads: int = 0,
     inter_op_num_threads: int = 0,
     profile_output_prefix: str | Path | None = None,
+    runtime_adapter: RuntimeAdapter | None = None,
 ) -> dict[str, Any]:
     """Evaluate top-1 classification and report per-invocation latency distribution.
 
@@ -434,184 +432,202 @@ def evaluate_classifier(
     if any(sample.label is None for sample in records):
         raise ValueError(f"Every {split} sample must have a label")
 
-    try:
-        import onnxruntime as ort
-    except ImportError as exc:
-        raise RuntimeError("Install the ONNX extra: pip install -e '.[onnx]'") from exc
-
-    session_options = ort.SessionOptions()
-    session_options.intra_op_num_threads = intra_op_num_threads
-    session_options.inter_op_num_threads = inter_op_num_threads
-    if profile_output_prefix is not None:
-        session_options.enable_profiling = True
-        session_options.profile_file_prefix = str(profile_output_prefix)
-    session = ort.InferenceSession(str(model), sess_options=session_options, providers=[provider])
-    providers_used = session.get_providers()
-    if not providers_used or providers_used[0] != provider:
-        raise RuntimeError(
-            f"Requested provider {provider!r} was not selected; active providers: {providers_used}"
-        )
-
-    inputs = {item.name: item for item in session.get_inputs()}
-    if set(inputs) != {preprocessing.input_name}:
-        raise ValueError(
-            "Classifier evaluator requires exactly one model input matching "
-            f"{preprocessing.input_name!r}; model inputs: {sorted(inputs)}"
-        )
-    outputs = session.get_outputs()
-    if len(outputs) != 1:
-        raise ValueError(f"Classifier evaluator requires one output; model has {len(outputs)}")
-
-    correct = 0
-    invocation_latencies_ms: list[float] = []
-    per_class: dict[str, dict[str, int]] = {}
-    slice_buckets: dict[str, dict[str, int]] = {}
-    sample_ids: list[str] = []
-    correctness: list[bool] = []
-    accelerator_monitor = _AcceleratorMonitor(provider)
-    for record in records:
-        image_path = (root / record.path).resolve(strict=True)
-        try:
-            image_path.relative_to(root)
-        except ValueError as exc:
-            raise ValueError(f"Evaluation sample escapes dataset root: {record.path}") from exc
-        if not image_path.is_file():
-            raise ValueError(f"Evaluation sample is not a file: {record.path}")
-        tensor = preprocess_image(image_path, preprocessing)
-        input_shape = inputs[preprocessing.input_name].shape
-        model_shape = tuple(input_shape)
-        data_shape = tuple(tensor.shape)
-        if len(model_shape) != len(data_shape) or any(
-            isinstance(expected, int) and expected > 0 and expected != observed
-            for expected, observed in zip(model_shape, data_shape, strict=True)
-        ):
-            raise ValueError(
-                f"Preprocessing tensor shape {data_shape} does not match model input "
-                f"shape {model_shape}"
-            )
-
-        for _ in range(warmup_runs):
-            session.run(None, {preprocessing.input_name: tensor})
-
-        output: np.ndarray | None = None
-        for _ in range(benchmark_runs):
-            start = time.perf_counter()
-            values = session.run(None, {preprocessing.input_name: tensor})
-            invocation_latencies_ms.append((time.perf_counter() - start) * 1000.0)
-            output = np.asarray(values[0])
-
-        if output is None:
-            raise RuntimeError("Inference produced no output")
-        scores = output.reshape(-1)
-        if scores.size < 2 or not np.isfinite(scores).all():
-            raise ValueError(
-                f"Invalid classifier output for sample {record.sample_id}: "
-                "expected at least two finite class scores"
-            )
-        prediction_index = int(np.argmax(scores))
-        try:
-            expected_index = int(str(record.label))
-        except (TypeError, ValueError) as exc:
-            raise ValueError(
-                f"Classification label for sample {record.sample_id!r} must be an "
-                "integer class index; map semantic labels to model output indices "
-                "in the dataset manifest."
-            ) from exc
-        if expected_index < 0 or expected_index >= scores.size:
-            raise ValueError(
-                f"Class index {expected_index} for sample {record.sample_id!r} is "
-                f"outside model output range [0, {scores.size - 1}]"
-            )
-        prediction = str(prediction_index)
-        expected = str(expected_index)
-        is_correct = prediction == expected
-        correct += int(is_correct)
-        correctness.append(is_correct)
-        bucket = per_class.setdefault(expected, {"correct": 0, "total": 0})
-        bucket["correct"] += int(is_correct)
-        bucket["total"] += 1
-        for slice_name, slice_value in record.slices.items():
-            slice_key = f"{slice_name}={slice_value}"
-            slice_bucket = slice_buckets.setdefault(slice_key, {"correct": 0, "total": 0})
-            slice_bucket["correct"] += int(is_correct)
-            slice_bucket["total"] += 1
-        sample_ids.append(record.sample_id)
-        accelerator_monitor.sample()
-
-    accelerator_profile = accelerator_monitor.finish()
-    class_accuracy = {
-        label: values["correct"] / values["total"] for label, values in sorted(per_class.items())
-    }
-    slice_accuracy = {
-        name: {
-            "accuracy": values["correct"] / values["total"],
-            "correct": values["correct"],
-            "count": values["total"],
-            "confidence_interval": wilson_interval(values["correct"], values["total"])
-            if values["total"] > 0
-            else None,
-        }
-        for name, values in sorted(slice_buckets.items())
-    }
-    summary = latency_summary(invocation_latencies_ms)
-    runtime_profile: dict[str, Any] = _collect_runtime_profile()
-    available_providers = list(runtime_profile["providers"]["available"])
-    runtime_profile["providers"]["active"] = providers_used  # Legacy alias; registration only.
-    runtime_profile["providers"]["session_registered"] = providers_used
-    runtime_profile["accelerator"] = accelerator_profile
-    trace: dict[str, Any] | None = None
-    if profile_output_prefix is not None:
-        trace = _summarize_runtime_profile(session.end_profiling())
-        runtime_profile = {**trace, **runtime_profile, "ort_trace": trace}
-    provider_execution = _provider_execution_evidence(
-        provider, available_providers, providers_used, trace
+    adapter = runtime_adapter or ONNXRuntimeAdapter()
+    session = adapter.create_session(
+        model,
+        RuntimeSessionConfig(
+            provider=provider,
+            intra_op_num_threads=intra_op_num_threads,
+            inter_op_num_threads=inter_op_num_threads,
+            profile_output_prefix=(
+                Path(profile_output_prefix) if profile_output_prefix is not None else None
+            ),
+        ),
     )
-    runtime_profile["providers"]["execution_evidence"] = provider_execution
-    return {
-        "model_sha256": _sha256(model),
-        "model_size_bytes": model.stat().st_size,
-        "split": split,
-        "sample_ids": sample_ids,
-        "provider_requested": provider,
-        # Backward-compatible field: this is the session's registered provider order,
-        # not proof that every provider executed graph nodes.
-        "providers_used": providers_used,
-        "providers_registered": providers_used,
-        "provider_execution": provider_execution,
-        "session_options": {
-            "intra_op_num_threads": intra_op_num_threads,
-            "inter_op_num_threads": inter_op_num_threads,
-            "thread_count_semantics": "0 delegates thread-count selection to ONNX Runtime.",
-        },
-        "sample_count": len(records),
-        "top1_accuracy": correct / len(records),
-        "accuracy_confidence_interval": wilson_interval(correct, len(records)),
-        "correctness": correctness,
-        "class_accuracy": class_accuracy,
-        "slice_accuracy": slice_accuracy,
-        "latency_ms": summary,
-        "throughput_samples_per_second": (
-            1000.0 / summary["mean_ms"] if summary["mean_ms"] > 0 else None
-        ),
-        "benchmark_runs_per_sample": benchmark_runs,
-        "warmup_runs_per_sample": warmup_runs,
-        "latency_observations": len(invocation_latencies_ms),
-        "measurement_method": "All timed synchronous session.run invocations; preprocessing "
-        "and warmup are excluded; percentiles are over individual invocation durations.",
-        "measurement_scope": "model_only",
-        "measurement_scope_description": (
-            "Latency measured is ONNX Runtime session.run wall-clock time only. "
-            "Image decoding, preprocessing, data transfer, and application overhead are excluded. "
-            "This is not an end-to-end pipeline latency measurement."
-        ),
-        "runtime_profile": runtime_profile,
-        "measurement_note": (
-            "Per-invocation model-call wall-clock latency on the selected ONNX Runtime "
-            "provider; excludes preprocessing and is not a hard real-time, power, or "
-            "sensor-to-actuator measurement. This is a model-only latency measurement; "
-            "end-to-end latency including preprocessing, I/O, and application logic will be higher."
-        ),
-    }
+    with closing(session):
+        providers_used = list(session.active_providers)
+        inputs = {item.name: item for item in session.inputs}
+        if set(inputs) != {preprocessing.input_name}:
+            raise ValueError(
+                "Classifier evaluator requires exactly one model input matching "
+                f"{preprocessing.input_name!r}; model inputs: {sorted(inputs)}"
+            )
+        outputs = session.outputs
+        if len(outputs) != 1:
+            raise ValueError(f"Classifier evaluator requires one output; model has {len(outputs)}")
+
+        correct = 0
+        invocation_latencies_ms: list[float] = []
+        per_class: dict[str, dict[str, int]] = {}
+        slice_buckets: dict[str, dict[str, int]] = {}
+        sample_ids: list[str] = []
+        correctness: list[bool] = []
+        accelerator_monitor = _AcceleratorMonitor(provider)
+        for record in records:
+            image_path = (root / record.path).resolve(strict=True)
+            try:
+                image_path.relative_to(root)
+            except ValueError as exc:
+                raise ValueError(f"Evaluation sample escapes dataset root: {record.path}") from exc
+            if not image_path.is_file():
+                raise ValueError(f"Evaluation sample is not a file: {record.path}")
+            tensor = preprocess_image(image_path, preprocessing)
+            input_shape = inputs[preprocessing.input_name].shape
+            model_shape = tuple(input_shape)
+            data_shape = tuple(tensor.shape)
+            if len(model_shape) != len(data_shape) or any(
+                isinstance(expected, int) and expected > 0 and expected != observed
+                for expected, observed in zip(model_shape, data_shape, strict=True)
+            ):
+                raise ValueError(
+                    f"Preprocessing tensor shape {data_shape} does not match model input "
+                    f"shape {model_shape}"
+                )
+
+            for _ in range(warmup_runs):
+                session.run(None, {preprocessing.input_name: tensor})
+
+            output: np.ndarray | None = None
+            for _ in range(benchmark_runs):
+                start = time.perf_counter()
+                values = session.run(None, {preprocessing.input_name: tensor})
+                invocation_latencies_ms.append((time.perf_counter() - start) * 1000.0)
+                output = np.asarray(values[0])
+
+            if output is None:
+                raise RuntimeError("Inference produced no output")
+            scores = output.reshape(-1)
+            if scores.size < 2 or not np.isfinite(scores).all():
+                raise ValueError(
+                    f"Invalid classifier output for sample {record.sample_id}: "
+                    "expected at least two finite class scores"
+                )
+            prediction_index = int(np.argmax(scores))
+            try:
+                expected_index = int(str(record.label))
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"Classification label for sample {record.sample_id!r} must be an "
+                    "integer class index; map semantic labels to model output indices "
+                    "in the dataset manifest."
+                ) from exc
+            if expected_index < 0 or expected_index >= scores.size:
+                raise ValueError(
+                    f"Class index {expected_index} for sample {record.sample_id!r} is "
+                    f"outside model output range [0, {scores.size - 1}]"
+                )
+            prediction = str(prediction_index)
+            expected = str(expected_index)
+            is_correct = prediction == expected
+            correct += int(is_correct)
+            correctness.append(is_correct)
+            bucket = per_class.setdefault(expected, {"correct": 0, "total": 0})
+            bucket["correct"] += int(is_correct)
+            bucket["total"] += 1
+            for slice_name, slice_value in record.slices.items():
+                slice_key = f"{slice_name}={slice_value}"
+                slice_bucket = slice_buckets.setdefault(slice_key, {"correct": 0, "total": 0})
+                slice_bucket["correct"] += int(is_correct)
+                slice_bucket["total"] += 1
+            sample_ids.append(record.sample_id)
+            accelerator_monitor.sample()
+
+        accelerator_profile = accelerator_monitor.finish()
+        class_accuracy = {
+            label: values["correct"] / values["total"]
+            for label, values in sorted(per_class.items())
+        }
+        slice_accuracy = {
+            name: {
+                "accuracy": values["correct"] / values["total"],
+                "correct": values["correct"],
+                "count": values["total"],
+                "confidence_interval": wilson_interval(values["correct"], values["total"])
+                if values["total"] > 0
+                else None,
+            }
+            for name, values in sorted(slice_buckets.items())
+        }
+        summary = latency_summary(invocation_latencies_ms)
+        available_providers = list(adapter.available_providers)
+        runtime_profile: dict[str, Any] = _collect_runtime_profile(available_providers)
+        runtime_profile["runtime"] = {
+            "name": adapter.runtime_name,
+            "version": session.runtime_version,
+        }
+        runtime_profile["providers"]["active"] = providers_used  # Legacy alias; registration only.
+        runtime_profile["providers"]["session_registered"] = providers_used
+        runtime_profile["accelerator"] = accelerator_profile
+        trace: dict[str, Any] | None = None
+        if profile_output_prefix is not None:
+            if adapter.runtime_name != "onnxruntime":
+                raise RuntimeError(
+                    "ORT trace summarization is currently supported only by ONNX Runtime."
+                )
+            if not session.supports_profiling:
+                raise RuntimeError(
+                    f"Runtime adapter {adapter.runtime_name!r} does not support profiling"
+                )
+            profile_path = session.end_profiling()
+            if profile_path is None:
+                raise RuntimeError(
+                    f"Runtime adapter {adapter.runtime_name!r} did not return a profile path"
+                )
+            trace = _summarize_runtime_profile(profile_path)
+            runtime_profile = {**trace, **runtime_profile, "ort_trace": trace}
+        provider_execution = _provider_execution_evidence(
+            provider, available_providers, providers_used, trace
+        )
+        runtime_profile["providers"]["execution_evidence"] = provider_execution
+        return {
+            "model_sha256": _sha256(model),
+            "model_size_bytes": model.stat().st_size,
+            "split": split,
+            "sample_ids": sample_ids,
+            "provider_requested": provider,
+            # Backward-compatible field: this is the session's registered provider order,
+            # not proof that every provider executed graph nodes.
+            "providers_used": providers_used,
+            "providers_registered": providers_used,
+            "provider_execution": provider_execution,
+            "session_options": {
+                "intra_op_num_threads": intra_op_num_threads,
+                "inter_op_num_threads": inter_op_num_threads,
+                "thread_count_semantics": (
+                    "0 delegates thread-count selection to ONNX Runtime."
+                ),
+            },
+            "sample_count": len(records),
+            "top1_accuracy": correct / len(records),
+            "accuracy_confidence_interval": wilson_interval(correct, len(records)),
+            "correctness": correctness,
+            "class_accuracy": class_accuracy,
+            "slice_accuracy": slice_accuracy,
+            "latency_ms": summary,
+            "throughput_samples_per_second": (
+                1000.0 / summary["mean_ms"] if summary["mean_ms"] > 0 else None
+            ),
+            "benchmark_runs_per_sample": benchmark_runs,
+            "warmup_runs_per_sample": warmup_runs,
+            "latency_observations": len(invocation_latencies_ms),
+            "measurement_method": "All timed synchronous session.run invocations; preprocessing "
+            "and warmup are excluded; percentiles are over individual invocation durations.",
+            "measurement_scope": "model_only",
+            "measurement_scope_description": (
+                "Latency measured is synchronous runtime session.run wall-clock time only. "
+                "Image decoding, preprocessing, data transfer, and application "
+                "overhead are excluded. "
+                "This is not an end-to-end pipeline latency measurement."
+            ),
+            "runtime_profile": runtime_profile,
+            "measurement_note": (
+                "Per-invocation model-call wall-clock latency on the selected runtime "
+                "provider; excludes preprocessing and is not a hard real-time, power, or "
+                "sensor-to-actuator measurement. This is a model-only latency measurement; "
+                "end-to-end latency including preprocessing, I/O, and application "
+                "logic will be higher."
+            ),
+        }
 
 
 def compare_evaluations(reference: dict[str, Any], candidate: dict[str, Any]) -> dict[str, Any]:

@@ -22,7 +22,7 @@ class _Session:
         return [SimpleNamespace(name="images", shape=[1, 3, 2, 2])]
 
     def get_outputs(self):
-        return [SimpleNamespace(name="scores")]
+        return [SimpleNamespace(name="scores", shape=[1, 2])]
 
     def run(self, _outputs, _inputs):
         return [np.asarray([[0.9, 0.1]], dtype=np.float32)]
@@ -44,7 +44,9 @@ def test_latency_percentiles_use_every_timed_invocation(tmp_path, monkeypatch):
         sys.modules,
         "onnxruntime",
         SimpleNamespace(
+            __version__="test-ort-version",
             InferenceSession=_Session,
+            get_available_providers=lambda: ["CPUExecutionProvider"],
             SessionOptions=lambda: SimpleNamespace(intra_op_num_threads=0, inter_op_num_threads=0),
         ),
     )
@@ -94,6 +96,8 @@ def test_latency_percentiles_use_every_timed_invocation(tmp_path, monkeypatch):
     assert result["latency_ms"]["p99_ms"] == 100.0
     assert result["top1_accuracy"] == 1.0
     assert result["providers_registered"] == ["CPUExecutionProvider"]
+    assert result["runtime_profile"]["runtime"]["name"] == "onnxruntime"
+    assert result["runtime_profile"]["providers"]["available"] == ["CPUExecutionProvider"]
     assert result["provider_execution"]["assessment"] == "not_profiled"
     assert result["provider_execution"]["observed_node_event_count"] is None
 

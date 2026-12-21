@@ -55,7 +55,8 @@
 
 1. **Broader runtime adapters**
    - [x] Define the initial runtime-neutral adapter/session contract and ONNX Runtime implementation.
-   - [ ] Migrate classification and detection evaluators onto the shared contract without changing report semantics.
+   - [x] Migrate classification evaluation onto the shared contract without changing metric or report semantics.
+   - [ ] Migrate detection evaluation onto the shared contract without changing report semantics.
    - [ ] Add one additional runtime with a narrow fixture-backed vertical slice after checking hardware, environment, dependency and licensing constraints.
    - Additional quantizers and accelerator runtimes stay isolated behind their own adapters; segmentation model decoding remains model-specific.
 2. **Richer detection policies**
@@ -74,6 +75,6 @@
 ## Runtime adapter contract slice
 
 The initial protocol and ONNX Runtime adapter are implemented in
-`qca.runtime_adapters`. This is the interface foundation only: current
-classification/detection evaluators still use their existing session paths, and
-no additional inference runtime is claimed as supported.
+`qca.runtime_adapters`. Classification evaluation now consumes the shared
+session contract. Detection evaluation still uses its existing session path,
+and no additional inference runtime is claimed as supported.
