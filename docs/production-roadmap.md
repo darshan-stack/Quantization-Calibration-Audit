@@ -67,6 +67,8 @@
    - [x] Introduce immutable, fingerprinted YOLOv8 preprocessing contracts for
      resize, interpolation, channel order, normalization and deterministic
      evaluation; stochastic augmentation remains explicitly unsupported.
+   - [x] Document the supported YOLOv8 raw ONNX output contract, export verification
+     checklist and unsupported output families in `yolov8-onnx-adapter.md`.
 
 ## Explicit non-goals
 
