@@ -47,7 +47,7 @@ def _write_detector(path: Path) -> None:
     image = helper.make_tensor_value_info("images", TensorProto.FLOAT, [1, 3, 32, 32])
     output = helper.make_tensor_value_info("detections", TensorProto.FLOAT, [1, 6, 1])
     weights = np.full((6, 3, 1, 1), 0.001, dtype=np.float32)
-    bias = np.asarray([15.999, 15.999, 7.999, 7.999, 0.999, 0.001], dtype=np.float32)
+    bias = np.asarray([15.999, 15.999, 7.999, 7.999, 0.9, 0.1], dtype=np.float32)
     nodes = [
         helper.make_node("GlobalAveragePool", ["images"], ["pooled"]),
         helper.make_node("Conv", ["pooled", "weights", "bias"], ["conv"], kernel_shape=[1, 1]),
