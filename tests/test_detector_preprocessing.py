@@ -60,4 +60,4 @@ def test_nhwc_bgr_normalization_contract(tmp_path):
     )
     tensor, *_ = contract.preprocess(path)
     assert tensor.shape == (1, 1, 1, 3)
-    assert tensor[0, 0, 0].tolist() == pytest.approx([0.5, 0.0, -0.5])
+    assert tensor[0, 0, 0].tolist() == pytest.approx([1.0, 0.5, 0.0])

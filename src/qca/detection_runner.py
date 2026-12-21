@@ -12,11 +12,11 @@ from typing import Any
 import numpy as np
 
 from qca.detection_dataset import load_coco_detection_dataset
-from qca.detector_adapters.preprocessing import DetectionPreprocessingContract
 from qca.detection_evaluation import (
     evaluate_detection_map,
     evaluate_detection_map_coco_style,
 )
+from qca.detector_adapters.preprocessing import DetectionPreprocessingContract
 from qca.detector_adapters.yolov8 import decode_yolov8_raw_output
 from qca.runtime_adapters import (
     ONNXRuntimeAdapter,
