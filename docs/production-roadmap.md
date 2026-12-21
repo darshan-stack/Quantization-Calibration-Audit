@@ -70,6 +70,12 @@
    - [x] Document the supported YOLOv8 raw ONNX output contract, export verification
      checklist and unsupported output families in `yolov8-onnx-adapter.md`.
 
+3. **Real-model detection PTQ evidence**
+   - [ ] Add a reproducible real-model YOLOv8 static PTQ benchmark harness with disjoint calibration, validation and test partitions.
+   - [ ] Capture export provenance, preprocessing/class mapping, generated Q/DQ graph, paired accuracy, controlled latency and model footprint.
+   - [ ] Publish at least one real-model result only after the full protocol is executed on a declared dataset and runtime; synthetic fixtures do not satisfy this milestone.
+   - [x] Document the required real-model benchmark protocol and evidence record; this is documentation only and does not claim a benchmark has been run.
+
 ## Explicit non-goals
 
 - No hard real-time guarantees from shared CI runners.
