@@ -57,7 +57,7 @@
    - [x] Define the initial runtime-neutral adapter/session contract and ONNX Runtime implementation.
    - [x] Migrate classification evaluation onto the shared contract without changing metric or report semantics.
    - [x] Migrate YOLOv8 detection evaluation onto the shared contract without changing metric and report semantics.
-   - [ ] Add one additional runtime with a native fixture-backed vertical slice after checking hardware, environment, dependency and licensing constraints.
+   - [ ] Complete native OpenVINO CPU validation against the deterministic QCA ONNX classifier fixture; this validates one model/device path, not general runtime parity.
    - Additional quantizers and accelerator runtimes stay isolated behind their own adapters; segmentation model decoding remains model-specific.
 2. **Richer detection policies**
    - Additional detector-specific resize/augmentation contracts and broader

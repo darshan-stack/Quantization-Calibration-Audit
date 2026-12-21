@@ -24,7 +24,15 @@ pip install -e '.[openvino]'
 - Runtime profiling and ORT trace interpretation are not supported by this
   adapter. No OpenVINO node-placement or accelerator metrics are inferred.
 
-The adapter can execute supported ONNX models through OpenVINO's model reader.
-Actual model/operator compatibility must be verified for each model and device.
-The first integration tests use a deterministic fake runtime; native OpenVINO
-integration and hardware performance measurements remain environment-dependent.
+## Native integration coverage
+
+The native integration test generates QCA's deterministic ONNX classifier
+fixture, compiles it with the installed OpenVINO CPU plugin, checks input/output
+metadata, executes inference and verifies finite output values. The dedicated
+`openvino-native` CI job installs the optional OpenVINO extra and runs this test
+against the real package. Fake-runtime tests remain useful for deterministic
+error-path coverage.
+
+This validates one fixture and CPU execution path only. Actual model/operator
+compatibility must still be verified for each model and device; this is not a
+hardware performance benchmark or a claim of full runtime parity.
