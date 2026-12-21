@@ -36,5 +36,12 @@ the boundary.
 - Cross-runtime latency comparisons require compatible hardware, precision,
   input shape, threads, runtime versions and measurement protocol.
 
-This is an interface foundation only. Existing evaluator execution paths have
-not yet been migrated, and no non-ORT runtime is claimed as supported.
+The classification evaluator now consumes this contract through
+`evaluate_classifier(..., runtime_adapter=...)`. The optional adapter argument
+is additive and defaults to `ONNXRuntimeAdapter`; existing call sites remain
+compatible. Existing classification metrics and report fields are preserved,
+with runtime name/version added to the runtime profile. ORT trace parsing
+remains explicitly ORT-specific.
+
+Detection evaluation still uses its existing session path, and no non-ORT
+runtime is claimed as supported.
