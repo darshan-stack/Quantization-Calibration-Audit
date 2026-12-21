@@ -45,6 +45,9 @@
       including AP/AR by area and maxDets summaries (explicitly not full COCOeval parity)
 - [x] YOLOv8 ONNX runner stretch and centered letterbox preprocessing with
       transform-aware box recovery and preprocessing fingerprints
+- [x] YOLOv8 static PTQ benchmark orchestration API with a rewindable calibration
+      reader, calibration/evaluation image-content overlap guard, Q/DQ graph
+      evidence and paired evaluation report; real dataset results remain unclaimed
 - [x] Segmentation metrics: polygon rasterization, mask IoU and mask mAP
       (`qca.segmentation_evaluation`)
 - [x] CI vulnerability scan (`pip-audit`) alongside SBOM generation and upload
@@ -71,7 +74,7 @@
      checklist and unsupported output families in `yolov8-onnx-adapter.md`.
 
 3. **Real-model detection PTQ evidence**
-   - [ ] Add a reproducible real-model YOLOv8 static PTQ benchmark harness with disjoint calibration, validation and test partitions.
+   - [x] Add a reproducible real-model YOLOv8 static PTQ benchmark harness with disjoint calibration and evaluation partitions; validation/test role is explicit, while split governance remains caller-owned.
    - [ ] Capture export provenance, preprocessing/class mapping, generated Q/DQ graph, paired accuracy, controlled latency and model footprint.
    - [ ] Publish at least one real-model result only after the full protocol is executed on a declared dataset and runtime; synthetic fixtures do not satisfy this milestone.
    - [x] Document the required real-model benchmark protocol and evidence record; this is documentation only and does not claim a benchmark has been run.
