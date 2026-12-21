@@ -13,8 +13,11 @@ from qca.runtime_adapters import OpenVINOAdapter, RuntimeSessionConfig, RuntimeS
 class _Dimension:
     is_dynamic = False
 
+    def __init__(self, value):
+        self.value = value
+
     def __int__(self):
-        return 1
+        return self.value
 
 
 class _Port:
@@ -29,7 +32,7 @@ class _Port:
         return self._name
 
     def get_partial_shape(self):
-        return [_Dimension() for _ in self._shape]
+        return [_Dimension(value) for value in self._shape]
 
     def get_element_type(self):
         return SimpleNamespace(to_string=lambda: "f32")
@@ -93,9 +96,10 @@ def test_openvino_adapter_maps_metadata_and_runs_inference(monkeypatch, tmp_path
     assert session.requested_provider == "CPUExecutionProvider"
     assert session.active_providers == ("CPUExecutionProvider",)
     assert session.inputs[0].name == "images"
-    assert session.inputs[0].shape == (1, 1, 1, 1)
+    assert session.inputs[0].shape == (1, 3, 8, 8)
     assert session.inputs[0].dtype == "tensor(float)"
     assert session.outputs[0].name == "scores"
+    assert session.outputs[0].shape == (1, 2)
     assert session.supports_profiling is False
 
     values = session.run(None, {"images": np.zeros((1, 3, 8, 8), dtype=np.float32)})
