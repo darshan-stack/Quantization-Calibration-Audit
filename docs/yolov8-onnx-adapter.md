@@ -13,7 +13,7 @@ The end-to-end detection runner expects:
 |---|---|
 | Inputs | One float32 rank-4 image tensor |
 | Input layout | Explicitly configured as NCHW or NHWC |
-| Batch | Batch size 1 |
+| Batch | Runner submits batch size 1; symbolic batch dimensions are accepted when the model can execute batch 1 |
 | Outputs | One float32 rank-3 raw detection tensor |
 | Output layout | Explicitly configured as BCN or BNC |
 | Coordinates | `cx, cy, width, height` in resized model-input pixels |
@@ -33,8 +33,10 @@ NMS. The decoder selects the highest class score for each candidate; there is
 no objectness multiplication.
 
 The lower-level decoder can also be called with a rank-2 tensor after removing
-the batch dimension. The paired detection runner itself requires rank 3 and
-batch size one.
+the batch dimension. The paired detection runner itself requires rank 3 and submits batch size
+one. A symbolic/unknown batch dimension is accepted because inference is
+performed with a batch of one; a fixed batch dimension must be compatible
+with one.
 
 ## Export verification checklist
 
@@ -90,7 +92,8 @@ The current adapter does not support:
   schema.
 - Segmentation, pose/keypoint, oriented/rotated-box or other task-specific
   heads.
-- Multiple model inputs or outputs, dynamic batches, or batches larger than 1.
+- Multiple model inputs or outputs, runtime batches larger than 1, or a fixed
+  model batch dimension incompatible with batch size 1.
 - Raw logits, normalized-coordinate boxes, or box encodings other than cxcywh
   in model-input pixel coordinates.
 
