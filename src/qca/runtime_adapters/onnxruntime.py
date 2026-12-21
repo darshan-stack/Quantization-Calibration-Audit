@@ -48,7 +48,11 @@ class _ONNXRuntimeSession:
     @property
     def outputs(self) -> tuple[ModelMetadata, ...]:
         return tuple(
-            ModelMetadata(name=item.name, shape=tuple(item.shape), dtype=getattr(item, "type", None))
+            ModelMetadata(
+                name=item.name,
+                shape=tuple(item.shape),
+                dtype=getattr(item, "type", None),
+            )
             for item in self._session.get_outputs()
         )
 
