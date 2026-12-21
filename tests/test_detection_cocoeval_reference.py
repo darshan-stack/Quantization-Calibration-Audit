@@ -6,13 +6,14 @@ full COCOeval parity for QCA's broader evaluator surface.
 from __future__ import annotations
 
 from contextlib import redirect_stdout
+from importlib import import_module
 from io import StringIO
 
 import pytest
 
 pycocotools = pytest.importorskip("pycocotools")
-from pycocotools.coco import COCO
-from pycocotools.cocoeval import COCOeval
+COCO = import_module("pycocotools.coco").COCO
+COCOeval = import_module("pycocotools.cocoeval").COCOeval
 
 from qca.detection_evaluation import evaluate_detection_map_coco_style
 
@@ -41,7 +42,6 @@ def test_qca_ap_matches_cocoeval_on_standard_bbox_fixture() -> None:
         for index, (image_id, (x1, y1, x2, y2)) in enumerate(boxes, start=1)
     ]
     predictions = [
-        # A high-confidence false positive precedes the three true positives.
         {"image_id": 3, "category_id": 1, "bbox": [0, 50, 10, 10], "score": 0.99},
         {"image_id": 1, "category_id": 1, "bbox": [0, 0, 10, 10], "score": 0.95},
         {"image_id": 2, "category_id": 1, "bbox": [20, 20, 20, 20], "score": 0.80},
@@ -96,7 +96,6 @@ def test_qca_ap_matches_cocoeval_on_standard_bbox_fixture() -> None:
     ]
     qca = evaluate_detection_map_coco_style(qca_truth, qca_predictions)
 
-    # COCOeval stats: AP@[.50:.95], AP50 and AP75, all area / maxDets=100.
     assert qca["map_50_95"] == pytest.approx(float(evaluator.stats[0]), abs=1e-12)
     assert qca["map_50"] == pytest.approx(float(evaluator.stats[1]), abs=1e-12)
     assert qca["map_75"] == pytest.approx(float(evaluator.stats[2]), abs=1e-12)
