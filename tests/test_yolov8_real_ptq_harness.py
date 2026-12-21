@@ -6,8 +6,8 @@ import json
 
 import numpy as np
 import pytest
-from PIL import Image
 from onnx import TensorProto, helper, numpy_helper
+from PIL import Image
 
 from qca.detection_ptq import run_yolov8_ptq_benchmark
 
@@ -44,11 +44,11 @@ def _write_detector(path):
     onnx.save(model, path)
 
 
-def _dataset(root):
+def _dataset(root, color=(120, 80, 40)):
     root.mkdir(parents=True)
     image_root = root / "images"
     image_root.mkdir()
-    Image.new("RGB", (32, 32), (120, 80, 40)).save(image_root / "one.png")
+    Image.new("RGB", (32, 32), color).save(image_root / "one.png")
     annotations = root / "instances.json"
     annotations.write_text(
         json.dumps({
@@ -67,7 +67,9 @@ def test_real_ptq_harness_uses_disjoint_calibration_partition(tmp_path):
     source = tmp_path / "detector.fp32.onnx"
     _write_detector(source)
     calibration_annotations, calibration_root = _dataset(tmp_path / "calibration")
-    evaluation_annotations, evaluation_root = _dataset(tmp_path / "evaluation")
+    evaluation_annotations, evaluation_root = _dataset(
+        tmp_path / "evaluation", color=(40, 80, 120)
+    )
 
     result = run_yolov8_ptq_benchmark(
         source, calibration_annotations, calibration_root,

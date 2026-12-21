@@ -255,9 +255,11 @@ def run_yolov8_ptq_benchmark(
         },
         "paired_evaluation": paired,
         "limitations": [
-            "Calibration/evaluation overlap checks detect identical file content, not near-duplicates.",
+            "Calibration/evaluation overlap checks detect identical file content, "
+            "not near-duplicates.",
             "The caller must ensure the evaluation role matches the dataset governance policy.",
-            "Latency measures synchronous session.run and excludes image decoding and preprocessing.",
+            "Latency measures synchronous session.run and excludes image decoding "
+            "and preprocessing.",
             "QCA COCO-style AP/AR summaries are not full COCOeval parity.",
             "A single run does not establish universal INT8 speed or quality claims.",
         ],
