@@ -30,7 +30,12 @@ def _shape(port: Any) -> tuple[int | str, ...]:
     partial_shape = port.get_partial_shape()
     result: list[int | str] = []
     for dimension in partial_shape:
-        result.append(-1 if dimension.is_dynamic else int(dimension))
+        if dimension.is_dynamic:
+            result.append(-1)
+        elif hasattr(dimension, "get_length"):
+            result.append(int(dimension.get_length()))
+        else:
+            result.append(int(dimension))
     return tuple(result)
 
 
