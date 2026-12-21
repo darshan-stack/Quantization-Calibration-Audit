@@ -111,7 +111,11 @@ def test_adapter_rejects_fallback_provider(monkeypatch, tmp_path):
         def __init__(self, *_args, **_kwargs):
             super().__init__(providers=["CPUExecutionProvider"])
 
-    _install_ort(monkeypatch, session_type=FallbackSession)
+    _install_ort(
+        monkeypatch,
+        providers=["CUDAExecutionProvider", "CPUExecutionProvider"],
+        session_type=FallbackSession,
+    )
     model = tmp_path / "model.onnx"
     model.write_bytes(b"fixture")
     with pytest.raises(RuntimeSessionError, match="was not selected"):

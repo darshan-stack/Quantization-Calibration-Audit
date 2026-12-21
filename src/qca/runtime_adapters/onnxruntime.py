@@ -37,7 +37,11 @@ class _ONNXRuntimeSession:
     @property
     def inputs(self) -> tuple[ModelMetadata, ...]:
         return tuple(
-            ModelMetadata(name=item.name, shape=tuple(item.shape), dtype=getattr(item, "type", None))
+            ModelMetadata(
+                name=item.name,
+                shape=tuple(item.shape),
+                dtype=getattr(item, "type", None),
+            )
             for item in self._session.get_inputs()
         )
 
@@ -107,7 +111,8 @@ class ONNXRuntimeAdapter:
         active = list(session.get_providers())
         if not active or active[0] != config.provider:
             raise RuntimeSessionError(
-                f"Requested provider {config.provider!r} was not selected; active providers: {active}"
+                f"Requested provider {config.provider!r} was not selected; "
+                f"active providers: {active}"
             )
         return _ONNXRuntimeSession(
             session, version=str(ort.__version__), requested_provider=config.provider
