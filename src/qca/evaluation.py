@@ -455,7 +455,7 @@ def evaluate_classifier(
         outputs = session.outputs
         if len(outputs) != 1:
             raise ValueError(f"Classifier evaluator requires one output; model has {len(outputs)}")
-    
+
         correct = 0
         invocation_latencies_ms: list[float] = []
         per_class: dict[str, dict[str, int]] = {}
@@ -483,17 +483,17 @@ def evaluate_classifier(
                     f"Preprocessing tensor shape {data_shape} does not match model input "
                     f"shape {model_shape}"
                 )
-    
+
             for _ in range(warmup_runs):
                 session.run(None, {preprocessing.input_name: tensor})
-    
+
             output: np.ndarray | None = None
             for _ in range(benchmark_runs):
                 start = time.perf_counter()
                 values = session.run(None, {preprocessing.input_name: tensor})
                 invocation_latencies_ms.append((time.perf_counter() - start) * 1000.0)
                 output = np.asarray(values[0])
-    
+
             if output is None:
                 raise RuntimeError("Inference produced no output")
             scores = output.reshape(-1)
@@ -531,10 +531,11 @@ def evaluate_classifier(
                 slice_bucket["total"] += 1
             sample_ids.append(record.sample_id)
             accelerator_monitor.sample()
-    
+
         accelerator_profile = accelerator_monitor.finish()
         class_accuracy = {
-            label: values["correct"] / values["total"] for label, values in sorted(per_class.items())
+            label: values["correct"] / values["total"]
+            for label, values in sorted(per_class.items())
         }
         slice_accuracy = {
             name: {
@@ -614,7 +615,8 @@ def evaluate_classifier(
             "measurement_scope": "model_only",
             "measurement_scope_description": (
                 "Latency measured is synchronous runtime session.run wall-clock time only. "
-                "Image decoding, preprocessing, data transfer, and application overhead are excluded. "
+                "Image decoding, preprocessing, data transfer, and application "
+                "overhead are excluded. "
                 "This is not an end-to-end pipeline latency measurement."
             ),
             "runtime_profile": runtime_profile,
@@ -622,7 +624,8 @@ def evaluate_classifier(
                 "Per-invocation model-call wall-clock latency on the selected runtime "
                 "provider; excludes preprocessing and is not a hard real-time, power, or "
                 "sensor-to-actuator measurement. This is a model-only latency measurement; "
-                "end-to-end latency including preprocessing, I/O, and application logic will be higher."
+                "end-to-end latency including preprocessing, I/O, and application "
+                "logic will be higher."
             ),
         }
 
