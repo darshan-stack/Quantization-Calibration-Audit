@@ -180,7 +180,7 @@ def evaluate_yolov8_onnx_detection(
     except Exception as exc:
         raise DetectionRunnerError(f"Runtime could not load model: {exc}") from exc
     with closing(session):
-            inputs, outputs = session.inputs, session.outputs
+        inputs, outputs = session.inputs, session.outputs
         if len(inputs) != 1:
             raise DetectionRunnerError(f"Expected exactly one model input; found {len(inputs)}")
         if len(outputs) != 1:
