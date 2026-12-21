@@ -37,7 +37,10 @@ class _CalibrationReader:
         self._index = 0
 
     def summary(self):
-        return {"sample_count": len(self._samples), "sample_ids": ["cal-0", "cal-1", "cal-2", "cal-3"]}
+        return {
+            "sample_count": len(self._samples),
+            "sample_ids": ["cal-0", "cal-1", "cal-2", "cal-3"],
+        }
 
 
 def _write_detector(path: Path) -> None:
@@ -48,7 +51,11 @@ def _write_detector(path: Path) -> None:
     nodes = [
         helper.make_node("GlobalAveragePool", ["images"], ["pooled"]),
         helper.make_node("Conv", ["pooled", "weights", "bias"], ["conv"], kernel_shape=[1, 1]),
-        helper.make_node("Flatten", ["conv"], ["detections"], axis=2),
+        helper.make_node(
+            "Reshape",
+            ["conv", "output_shape"],
+            ["detections"],
+        ),
     ]
     graph = helper.make_graph(
         nodes,
@@ -58,6 +65,10 @@ def _write_detector(path: Path) -> None:
         initializer=[
             numpy_helper.from_array(weights, "weights"),
             numpy_helper.from_array(bias, "bias"),
+            numpy_helper.from_array(
+                np.asarray([1, 6, 1], dtype=np.int64),
+                "output_shape",
+            ),
         ],
     )
     model = helper.make_model(
