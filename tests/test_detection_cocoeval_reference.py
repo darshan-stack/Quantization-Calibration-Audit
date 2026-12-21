@@ -11,11 +11,11 @@ from io import StringIO
 
 import pytest
 
+from qca.detection_evaluation import evaluate_detection_map_coco_style
+
 pycocotools = pytest.importorskip("pycocotools")
 COCO = import_module("pycocotools.coco").COCO
 COCOeval = import_module("pycocotools.cocoeval").COCOeval
-
-from qca.detection_evaluation import evaluate_detection_map_coco_style
 
 
 def test_qca_ap_matches_cocoeval_on_standard_bbox_fixture() -> None:
