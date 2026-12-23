@@ -353,11 +353,243 @@ def evaluate_yolov8_onnx_detection(
         }
 
 
+
+def build_detection_slice_deltas(
+    fp32_coco_metrics: dict[str, Any],
+    int8_coco_metrics: dict[str, Any],
+    *,
+    categories: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Build paired COCO-style AP deltas by object area and category.
+
+    Positive map_drop_pp means INT8 AP is lower than FP32 AP. Values are
+    percentage-point differences, not relative percentages.
+    """
+    fp32_areas = fp32_coco_metrics.get("per_area", {})
+    int8_areas = int8_coco_metrics.get("per_area", {})
+    if set(fp32_areas) != set(int8_areas):
+        raise DetectionRunnerError("FP32 and INT8 object-area metric groups differ")
+
+    by_area: dict[str, dict[str, Any]] = {}
+    for area in ("small", "medium", "large"):
+        float_area = fp32_areas.get(area, {})
+        int8_area = int8_areas.get(area, {})
+        float_classes = float_area.get("per_class", {})
+        int8_classes = int8_area.get("per_class", {})
+        if set(float_classes) != set(int8_classes):
+            raise DetectionRunnerError(
+                f"FP32 and INT8 class groups differ for object area {area!r}"
+            )
+        ground_truth_count = 0
+        for class_id in sorted(float_classes, key=str):
+            float_count = int(float_classes[class_id].get("ground_truth_count", 0))
+            int8_count = int(int8_classes[class_id].get("ground_truth_count", 0))
+            if float_count != int8_count:
+                raise DetectionRunnerError(
+                    f"FP32 and INT8 ground-truth counts differ for "
+                    f"class {class_id!r} in area {area!r}"
+                )
+            ground_truth_count += float_count
+
+        float_map = float_area.get("map_50_95")
+        int8_map = int8_area.get("map_50_95")
+        drop_pp = (
+            (float(float_map) - float(int8_map)) * 100.0
+            if float_map is not None and int8_map is not None
+            else None
+        )
+        by_area[area] = {
+            "fp32_map_50_95": float_map,
+            "int8_map_50_95": int8_map,
+            "map_drop_pp": drop_pp,
+            "ground_truth_count": ground_truth_count,
+        }
+
+    float_all_classes = fp32_areas.get("all", {}).get("per_class", {})
+    int8_all_classes = int8_areas.get("all", {}).get("per_class", {})
+    if set(float_all_classes) != set(int8_all_classes):
+        raise DetectionRunnerError("FP32 and INT8 per-class metric groups differ")
+
+    category_names = {
+        str(item.get("class_id")): item.get("name")
+        for item in (categories or [])
+        if item.get("class_id") is not None
+    }
+    by_class: dict[str, dict[str, Any]] = {}
+    for class_id in sorted(float_all_classes, key=lambda value: int(value)):
+        float_class = float_all_classes[class_id]
+        int8_class = int8_all_classes[class_id]
+        float_count = int(float_class.get("ground_truth_count", 0))
+        int8_count = int(int8_class.get("ground_truth_count", 0))
+        if float_count != int8_count:
+            raise DetectionRunnerError(
+                f"FP32 and INT8 ground-truth counts differ for class {class_id!r}"
+            )
+        float_ap = float_class.get("average_precision_50_95")
+        int8_ap = int8_class.get("average_precision_50_95")
+        drop_pp = (
+            (float(float_ap) - float(int8_ap)) * 100.0
+            if float_ap is not None and int8_ap is not None
+            else None
+        )
+        by_class[class_id] = {
+            "class_id": int(class_id),
+            "class_name": category_names.get(class_id),
+            "fp32_map_50_95": float_ap,
+            "int8_map_50_95": int8_ap,
+            "map_drop_pp": drop_pp,
+            "ground_truth_count": float_count,
+        }
+
+    return {
+        "metric": "COCO-style AP@[.50:.95]",
+        "drop_unit": "percentage_points",
+        "by_object_area": by_area,
+        "by_class": by_class,
+    }
+
+
+def build_detection_quality_gates(
+    slice_deltas: dict[str, Any],
+    *,
+    max_area_map_drop_pp: float | None = None,
+    max_class_map_drop_pp: float | None = None,
+    min_detection_slice_ground_truths: int = 20,
+) -> dict[str, Any]:
+    """Create optional, fail-closed AP regression gates for detection slices."""
+    for name, threshold in (
+        ("max_area_map_drop_pp", max_area_map_drop_pp),
+        ("max_class_map_drop_pp", max_class_map_drop_pp),
+    ):
+        if threshold is not None and (
+            isinstance(threshold, bool)
+            or not isinstance(threshold, (int, float))
+            or not math.isfinite(float(threshold))
+            or threshold < 0
+        ):
+            raise DetectionRunnerError(f"{name} must be a finite non-negative number")
+    if (
+        isinstance(min_detection_slice_ground_truths, bool)
+        or not isinstance(min_detection_slice_ground_truths, int)
+        or min_detection_slice_ground_truths < 1
+    ):
+        raise DetectionRunnerError(
+            "min_detection_slice_ground_truths must be a positive integer"
+        )
+
+    enabled = max_area_map_drop_pp is not None or max_class_map_drop_pp is not None
+    gates: list[dict[str, Any]] = []
+
+    def append_gate(
+        *,
+        name: str,
+        slice_type: str,
+        slice_name: str,
+        metrics: dict[str, Any],
+        threshold: float,
+    ) -> None:
+        count = int(metrics.get("ground_truth_count", 0))
+        observed = metrics.get("map_drop_pp")
+        if count < min_detection_slice_ground_truths:
+            passed = None
+            gate_status = "insufficient_data"
+            explanation = (
+                f"Requires at least {min_detection_slice_ground_truths} ground-truth "
+                f"instances; found {count}. The gate is blocked, not passed."
+            )
+        elif observed is None or not math.isfinite(float(observed)):
+            passed = None
+            gate_status = "metric_unavailable"
+            explanation = "The paired AP metric is unavailable; the gate is blocked."
+        else:
+            passed = float(observed) <= float(threshold)
+            gate_status = "passed" if passed else "failed"
+            explanation = (
+                "INT8 AP drop is measured as FP32 AP minus INT8 AP in percentage points."
+            )
+        gates.append({
+            "name": name,
+            "slice_type": slice_type,
+            "slice": slice_name,
+            "metric": "map_50_95_drop_pp",
+            "fp32_map_50_95": metrics.get("fp32_map_50_95"),
+            "int8_map_50_95": metrics.get("int8_map_50_95"),
+            "observed_drop_pp": observed,
+            "threshold_pp": float(threshold),
+            "ground_truth_count": count,
+            "minimum_ground_truth_count": min_detection_slice_ground_truths,
+            "passed": passed,
+            "status": gate_status,
+            "explanation": explanation,
+        })
+
+    if max_area_map_drop_pp is not None:
+        for area in ("small", "medium", "large"):
+            metrics = slice_deltas.get("by_object_area", {}).get(area, {})
+            append_gate(
+                name=f"maximum_{area}_object_map_drop",
+                slice_type="object_area",
+                slice_name=area,
+                metrics=metrics,
+                threshold=float(max_area_map_drop_pp),
+            )
+
+    if max_class_map_drop_pp is not None:
+        for class_id, metrics in sorted(
+            slice_deltas.get("by_class", {}).items(),
+            key=lambda item: int(item[0]),
+        ):
+            class_name = metrics.get("class_name") or f"class_id={class_id}"
+            append_gate(
+                name=f"maximum_class_map_drop_{class_id}",
+                slice_type="class",
+                slice_name=str(class_name),
+                metrics=metrics,
+                threshold=float(max_class_map_drop_pp),
+            )
+
+    if not enabled:
+        decision = "not_configured"
+        overall_passed: bool | None = None
+    elif any(gate["passed"] is False for gate in gates):
+        decision = "failed"
+        overall_passed = False
+    elif any(gate["passed"] is None for gate in gates):
+        decision = "blocked_insufficient_data"
+        overall_passed = False
+    else:
+        decision = "passed"
+        overall_passed = True
+
+    return {
+        "enabled": enabled,
+        "decision": decision,
+        "overall_passed": overall_passed,
+        "thresholds": {
+            "max_area_map_drop_pp": max_area_map_drop_pp,
+            "max_class_map_drop_pp": max_class_map_drop_pp,
+            "min_detection_slice_ground_truths": min_detection_slice_ground_truths,
+        },
+        "gates": gates,
+        "interpretation": (
+            "A configured gate passes only when its AP drop is within threshold and "
+            "the slice meets the minimum ground-truth support. Insufficiently supported "
+            "or unavailable slices block the configured decision. Passing these gates "
+            "is evidence for review, not automatic deployment approval."
+        ),
+    }
+
+
+
 def evaluate_yolov8_onnx_pair(
     fp32_model: str | Path,
     int8_model: str | Path,
     annotation_path: str | Path,
     image_root: str | Path,
+    *,
+    max_area_map_drop_pp: float | None = None,
+    max_class_map_drop_pp: float | None = None,
+    min_detection_slice_ground_truths: int = 20,
     **kwargs: Any,
 ) -> dict[str, Any]:
     """Evaluate FP32 and INT8 artifacts under one identical declared protocol."""
@@ -366,6 +598,17 @@ def evaluate_yolov8_onnx_pair(
     )
     int8 = evaluate_yolov8_onnx_detection(
         int8_model, annotation_path, image_root, **kwargs
+    )
+    slice_deltas = build_detection_slice_deltas(
+        fp32["coco_style_metrics"],
+        int8["coco_style_metrics"],
+        categories=fp32["dataset"]["categories"],
+    )
+    quality_gates = build_detection_quality_gates(
+        slice_deltas,
+        max_area_map_drop_pp=max_area_map_drop_pp,
+        max_class_map_drop_pp=max_class_map_drop_pp,
+        min_detection_slice_ground_truths=min_detection_slice_ground_truths,
     )
     return {
         "schema_version": "1.0",
@@ -383,6 +626,8 @@ def evaluate_yolov8_onnx_pair(
         },
         "fp32": fp32,
         "int8": int8,
+        "slice_deltas": slice_deltas,
+        "quality_gates": quality_gates,
         "delta": {
             "map_absolute": (int8["metrics"]["mean_average_precision"]
                              - fp32["metrics"]["mean_average_precision"]),
