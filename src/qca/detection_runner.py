@@ -353,7 +353,6 @@ def evaluate_yolov8_onnx_detection(
         }
 
 
-
 def build_detection_slice_deltas(
     fp32_coco_metrics: dict[str, Any],
     int8_coco_metrics: dict[str, Any],
