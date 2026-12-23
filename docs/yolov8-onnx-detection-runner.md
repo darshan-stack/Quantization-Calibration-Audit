@@ -72,6 +72,58 @@ P50/P95/P99 session-call latency. The multi-IoU metric is not full COCOeval
 parity. FP32 and INT8 are evaluated separately using the same image set and configuration. The runner does not
 quantize either model.
 
+## Slice-level FP32/INT8 quality gates
+
+The paired report exposes additional AP@[.50:.95] comparisons in
+`slice_deltas`:
+
+- `by_object_area`: small, medium and large object groups, with FP32 AP,
+  INT8 AP, AP drop in percentage points and the number of ground-truth
+  instances in that group.
+- `by_class`: the same paired AP values and ground-truth count for each
+  evaluated category, including its COCO category name when available.
+
+The object-size buckets use the area ranges defined by the metric core:
+small [0, 32²], medium [32², 96²], and large [96², 1e10]. Ground-truth
+annotation area is preferred; if absent, the metric implementation falls back
+to bounding-box area. These are COCO-style buckets, not a claim of complete
+COCOeval parity.
+
+Slice gates are opt-in. For example:
+
+```bash
+qca evaluate-detection-pair model.fp32.onnx model.int8.onnx \\
+  annotations/instances_val.json --image-root images/val \\
+  --layout BCN --category-ids 1,2,3 --input-width 640 --input-height 640 \\
+  --max-area-map-drop-pp 5.0 \\
+  --max-class-map-drop-pp 7.5 \\
+  --min-detection-slice-ground-truths 20 \\
+  --output runs/detection-pair.json
+```
+
+A gate compares `FP32 AP - INT8 AP` in **percentage points**. A positive
+value means INT8 regressed. The area threshold is applied independently to
+small, medium and large objects; the class threshold is applied independently
+to each evaluated class. The minimum ground-truth count applies to each
+individual area or class slice.
+
+The resulting `quality_gates` report has explicit states:
+
+- `passed`: the slice has enough ground-truth instances and its AP drop is
+  within threshold.
+- `failed`: the measured AP drop exceeds the configured threshold.
+- `insufficient_data`: the slice has fewer than the required ground-truth
+  instances. It is not treated as a pass.
+- `metric_unavailable`: AP is unavailable for the slice. It is not treated
+  as a pass.
+
+When a configured gate is insufficient or unavailable, the overall decision
+is `blocked_insufficient_data`; a measured regression produces `failed`.
+With neither slice threshold supplied, the result is `not_configured` and
+existing pair-evaluation behaviour is unchanged. These gates provide
+additional release evidence; they do not grant deployment approval on their
+own.
+
 ## Measurement and metric caveats
 
 - `metrics` reports configurable single-threshold mAP@0.5 by default.
