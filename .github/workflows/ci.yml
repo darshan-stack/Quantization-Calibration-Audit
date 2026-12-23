@@ -79,7 +79,13 @@ jobs:
           name: sbom
           path: sbom.cdx.json
       - name: Vulnerability scan
-        run: uv tool run pip-audit --requirement requirements.txt
+        # Temporary, narrowly scoped exception for CVE-2026-137940:
+        # upstream has merged a source fix but the GitHub advisory lists no
+        # patched Pillow release yet. QCA uses Pillow for open/convert/resize
+        # and does not invoke the vulnerable ImageMath integer divide/modulo
+        # operators. See SECURITY.md; remove this exception after a patched
+        # Pillow release is published and the dependency is upgraded.
+        run: uv tool run pip-audit --requirement requirements.txt --ignore-vuln CVE-2026-137940
 
   build:
     runs-on: ubuntu-latest
