@@ -104,6 +104,27 @@ def test_paired_evaluation_uses_same_protocol(tmp_path, monkeypatch):
     assert result["delta"]["map_absolute"] == 0.0
     assert result["delta"]["map_50_95_absolute"] == 0.0
     assert np.isfinite(result["delta"]["p95_latency_ms"])
+    assert set(result["slice_deltas"]["by_object_area"]) == {"small", "medium", "large"}
+    assert result["slice_deltas"]["by_class"]["3"]["class_name"] == "robot"
+    assert result["quality_gates"]["decision"] == "not_configured"
+
+
+def test_paired_evaluation_can_gate_a_supported_class_slice(tmp_path, monkeypatch):
+    fp32, int8, annotations, image_root = _fixtures(tmp_path, monkeypatch)
+    result = evaluate_yolov8_onnx_pair(
+        fp32,
+        int8,
+        annotations,
+        image_root,
+        max_class_map_drop_pp=0.0,
+        min_detection_slice_ground_truths=1,
+        **_kwargs(),
+    )
+
+    assert result["quality_gates"]["decision"] == "passed"
+    assert result["quality_gates"]["overall_passed"] is True
+    assert len(result["quality_gates"]["gates"]) == 1
+    assert result["quality_gates"]["gates"][0]["slice"] == "robot"
 
 
 def test_letterbox_preprocessing_restores_predictions_to_original_coordinates(
