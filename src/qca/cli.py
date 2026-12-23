@@ -196,7 +196,10 @@ def main() -> None:
     detection_parser.add_argument(
         "--max-area-map-drop-pp",
         type=float,
-        help="Maximum FP32-to-INT8 COCO-style AP drop for each object-size slice, in percentage points",
+        help=(
+            "Maximum FP32-to-INT8 COCO-style AP drop for each object-size "
+            "slice, in percentage points"
+        ),
     )
     detection_parser.add_argument(
         "--max-class-map-drop-pp",
