@@ -193,6 +193,22 @@ def main() -> None:
     detection_parser.add_argument("--warmup-runs", type=int, default=5)
     detection_parser.add_argument("--repeats", type=int, default=1)
     detection_parser.add_argument("--provider", default="CPUExecutionProvider")
+    detection_parser.add_argument(
+        "--max-area-map-drop-pp",
+        type=float,
+        help="Maximum FP32-to-INT8 COCO-style AP drop for each object-size slice, in percentage points",
+    )
+    detection_parser.add_argument(
+        "--max-class-map-drop-pp",
+        type=float,
+        help="Maximum FP32-to-INT8 COCO-style AP drop for each class, in percentage points",
+    )
+    detection_parser.add_argument(
+        "--min-detection-slice-ground-truths",
+        type=int,
+        default=20,
+        help="Minimum ground-truth instances required for a configured slice gate (default: 20)",
+    )
     detection_parser.add_argument("--output", help="Optional path for the JSON result")
 
     audit_parser = subparsers.add_parser(
@@ -317,6 +333,9 @@ def main() -> None:
             match_policy=args.match_policy,
             max_detections=args.max_detections, warmup_runs=args.warmup_runs,
             repeats=args.repeats, provider=args.provider,
+            max_area_map_drop_pp=args.max_area_map_drop_pp,
+            max_class_map_drop_pp=args.max_class_map_drop_pp,
+            min_detection_slice_ground_truths=args.min_detection_slice_ground_truths,
         )
         rendered = json.dumps(result, indent=2)
         if args.output:
