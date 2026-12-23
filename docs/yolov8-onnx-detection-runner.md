@@ -92,12 +92,12 @@ COCOeval parity.
 Slice gates are opt-in. For example:
 
 ```bash
-qca evaluate-detection-pair model.fp32.onnx model.int8.onnx \\
-  annotations/instances_val.json --image-root images/val \\
-  --layout BCN --category-ids 1,2,3 --input-width 640 --input-height 640 \\
-  --max-area-map-drop-pp 5.0 \\
-  --max-class-map-drop-pp 7.5 \\
-  --min-detection-slice-ground-truths 20 \\
+qca evaluate-detection-pair model.fp32.onnx model.int8.onnx \
+  annotations/instances_val.json --image-root images/val \
+  --layout BCN --category-ids 1,2,3 --input-width 640 --input-height 640 \
+  --max-area-map-drop-pp 5.0 \
+  --max-class-map-drop-pp 7.5 \
+  --min-detection-slice-ground-truths 20 \
   --output runs/detection-pair.json
 ```
 
