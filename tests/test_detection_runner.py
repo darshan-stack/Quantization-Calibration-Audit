@@ -201,7 +201,6 @@ def test_rejects_category_mapping_mismatch(tmp_path, monkeypatch):
         evaluate_yolov8_onnx_detection(model, annotations, image_root, **kwargs)
 
 
-
 def test_runner_rejects_non_integer_category_ids_before_runtime_creation(
     tmp_path, monkeypatch
 ):
