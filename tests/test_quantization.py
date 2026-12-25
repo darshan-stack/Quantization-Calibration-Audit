@@ -10,6 +10,7 @@ from qca.quantization import (
     _verify_prepared_model_equivalence,
     quantize_onnx_model,
     validate_quantization_opset,
+    verify_opset_conversion_equivalence,
 )
 
 onnx = pytest.importorskip("onnx")
@@ -181,3 +182,32 @@ def test_allows_per_tensor_quantization_at_opset_10(tmp_path):
     path = tmp_path / "opset10.onnx"
     _write_model(path, 10)
     assert validate_quantization_opset(path, per_channel=False) == 10
+
+
+
+@pytest.mark.parametrize("num_samples", [0, -1, True, 1.5])
+def test_opset_equivalence_rejects_invalid_sample_count_before_model_loading(num_samples):
+    with pytest.raises(ValueError, match="num_samples must be a positive integer"):
+        verify_opset_conversion_equivalence(
+            "missing-source.onnx",
+            "missing-converted.onnx",
+            num_samples=num_samples,
+        )
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("rtol", -1.0),
+        ("rtol", float("nan")),
+        ("atol", float("inf")),
+        ("atol", True),
+    ],
+)
+def test_opset_equivalence_rejects_invalid_tolerances_before_model_loading(name, value):
+    with pytest.raises(ValueError, match=f"{name} must be a finite non-negative number"):
+        verify_opset_conversion_equivalence(
+            "missing-source.onnx",
+            "missing-converted.onnx",
+            **{name: value},
+        )
