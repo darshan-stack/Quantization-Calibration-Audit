@@ -7,6 +7,8 @@ import math
 from pathlib import Path
 from typing import Any
 
+from PIL import Image
+
 
 class DetectionDatasetError(ValueError):
     """Raised when a COCO detection dataset violates the supported contract."""
@@ -31,8 +33,9 @@ def load_coco_detection_dataset(
 ) -> dict[str, Any]:
     """Validate COCO annotations and normalize xywh boxes to xyxy.
 
-    COCO area, crowd and ignore metadata are preserved for bbox metrics.
-    Segmentation polygons are not interpreted.
+    COCO image dimensions are checked against decoded image files. Area, crowd
+    and ignore metadata are preserved for bbox metrics. Segmentation polygons
+    are not interpreted.
     """
     annotation_file = Path(annotation_path).expanduser().resolve(strict=True)
     root = Path(image_root).expanduser().resolve(strict=True)
@@ -88,6 +91,19 @@ def load_coco_detection_dataset(
             raise DetectionDatasetError(f"Image file is missing: {filename}") from exc
         if not resolved.is_file():
             raise DetectionDatasetError(f"Image path is not a file: {filename}")
+        try:
+            with Image.open(resolved) as decoded:
+                actual_width, actual_height = decoded.size
+                decoded.verify()
+        except Exception as exc:
+            raise DetectionDatasetError(
+                f"Image file cannot be decoded: {filename}"
+            ) from exc
+        if (actual_width, actual_height) != (width, height):
+            raise DetectionDatasetError(
+                f"COCO dimensions for image {filename!r} are {width}x{height}, "
+                f"but the image file is {actual_width}x{actual_height}"
+            )
         image_by_id[image_id] = {
             "image_id": str(image_id), "file_name": normalized,
             "width": width, "height": height, "sha256": _sha256(resolved),
