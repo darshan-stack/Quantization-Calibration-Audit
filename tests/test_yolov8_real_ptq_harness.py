@@ -63,7 +63,6 @@ def _dataset(root, color=(120, 80, 40)):
     return annotations, image_root
 
 
-
 @pytest.mark.parametrize("sample_limit", [True, False, 0, -1, 1.5])
 def test_calibration_reader_rejects_invalid_sample_limits(tmp_path, sample_limit):
     with pytest.raises(ValueError, match="sample_limit"):
