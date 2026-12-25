@@ -2,6 +2,7 @@
 import json
 
 import pytest
+from PIL import Image
 
 from qca.detection_dataset import DetectionDatasetError, load_coco_detection_dataset
 
@@ -9,7 +10,7 @@ from qca.detection_dataset import DetectionDatasetError, load_coco_detection_dat
 def _dataset(tmp_path, *, annotations=None, images=None):
     image_root = tmp_path / "images"
     image_root.mkdir(exist_ok=True)
-    (image_root / "frame.jpg").write_bytes(b"fixture-image")
+    Image.new("RGB", (100, 80), color=(20, 40, 60)).save(image_root / "frame.jpg")
     payload = {
         "images": images if images is not None else [
             {"id": 7, "file_name": "frame.jpg", "width": 100, "height": 80}
@@ -76,6 +77,24 @@ def test_rejects_path_traversal(tmp_path):
         tmp_path, images=[{"id": 7, "file_name": "../escape.jpg", "width": 100, "height": 80}]
     )
     with pytest.raises(DetectionDatasetError, match="escapes"):
+        load_coco_detection_dataset(annotation_file, image_root)
+
+
+
+
+def test_rejects_coco_image_dimensions_that_do_not_match_file(tmp_path):
+    annotation_file, image_root = _dataset(
+        tmp_path,
+        images=[{"id": 7, "file_name": "frame.jpg", "width": 99, "height": 80}],
+    )
+    with pytest.raises(DetectionDatasetError, match="COCO dimensions"):
+        load_coco_detection_dataset(annotation_file, image_root)
+
+
+def test_rejects_image_files_that_cannot_be_decoded(tmp_path):
+    annotation_file, image_root = _dataset(tmp_path)
+    (image_root / "frame.jpg").write_bytes(b"not-a-decodable-image")
+    with pytest.raises(DetectionDatasetError, match="cannot be decoded"):
         load_coco_detection_dataset(annotation_file, image_root)
 
 
