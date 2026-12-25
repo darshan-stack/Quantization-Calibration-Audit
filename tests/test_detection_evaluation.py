@@ -9,7 +9,6 @@ from qca.detection_evaluation import (
 )
 
 
-
 @pytest.mark.parametrize("class_id", [True, 1.5, float("inf")])
 def test_invalid_class_ids_are_rejected(class_id):
     with pytest.raises(ValueError, match="class_id"):
