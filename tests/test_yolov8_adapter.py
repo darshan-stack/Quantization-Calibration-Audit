@@ -19,7 +19,6 @@ def _decode(rows, **kwargs):
     return decode_yolov8_raw_output(np.asarray([rows], dtype=np.float32), **args)
 
 
-
 @pytest.mark.parametrize("threshold", [True, False, "0.5", float("nan"), float("inf"), 0, 1.01])
 def test_nms_rejects_invalid_iou_thresholds(threshold):
     boxes = np.asarray([[0, 0, 10, 10]], dtype=float)
