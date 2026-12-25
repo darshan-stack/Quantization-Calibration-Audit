@@ -19,6 +19,65 @@ def _decode(rows, **kwargs):
     return decode_yolov8_raw_output(np.asarray([rows], dtype=np.float32), **args)
 
 
+
+@pytest.mark.parametrize("threshold", [True, False, "0.5", float("nan"), float("inf"), 0, 1.01])
+def test_nms_rejects_invalid_iou_thresholds(threshold):
+    boxes = np.asarray([[0, 0, 10, 10]], dtype=float)
+    with pytest.raises(DetectorOutputError, match="iou_threshold"):
+        class_aware_nms(
+            boxes, np.asarray([0.9]), np.asarray([1]), iou_threshold=threshold
+        )
+
+
+@pytest.mark.parametrize("max_detections", [True, False, 0, -1, 1.5])
+def test_nms_requires_positive_integer_detection_limit(max_detections):
+    boxes = np.asarray([[0, 0, 10, 10]], dtype=float)
+    with pytest.raises(DetectorOutputError, match="max_detections"):
+        class_aware_nms(
+            boxes, np.asarray([0.9]), np.asarray([1]), max_detections=max_detections
+        )
+
+
+@pytest.mark.parametrize(
+    ("parameter", "value", "message"),
+    [
+        ("score_threshold", True, "score_threshold"),
+        ("score_threshold", "0.5", "score_threshold"),
+        ("score_threshold", float("nan"), "score_threshold"),
+        ("score_threshold", float("inf"), "score_threshold"),
+        ("iou_threshold", True, "iou_threshold"),
+        ("iou_threshold", "0.5", "iou_threshold"),
+        ("iou_threshold", float("nan"), "iou_threshold"),
+        ("iou_threshold", float("inf"), "iou_threshold"),
+    ],
+)
+def test_decoder_rejects_invalid_threshold_values(parameter, value, message):
+    with pytest.raises(DetectorOutputError, match=message):
+        _decode([[50, 50, 20, 10, 0.9, 0.1]], **{parameter: value})
+
+
+@pytest.mark.parametrize("max_detections", [True, False, 0, -1, 1.5])
+def test_decoder_requires_positive_integer_detection_limit(max_detections):
+    with pytest.raises(DetectorOutputError, match="max_detections"):
+        _decode([[50, 50, 20, 10, 0.9, 0.1]], max_detections=max_detections)
+
+
+@pytest.mark.parametrize("dtype", [np.int32, np.complex128, np.bool_])
+def test_decoder_rejects_non_floating_output_tensor_dtypes(dtype):
+    output = np.asarray([[[50, 50, 20, 10, 1, 0]]], dtype=dtype)
+    with pytest.raises(DetectorOutputError, match="real floating-point"):
+        decode_yolov8_raw_output(
+            output,
+            image_id="img-1",
+            category_ids=[10, 20],
+            original_width=100,
+            original_height=100,
+            input_width=100,
+            input_height=100,
+            layout="BNC",
+        )
+
+
 def test_decodes_boxes_and_maps_class_ids():
     result = _decode([[50, 50, 20, 10, 0.9, 0.1]])
     assert result[0]["class_id"] == 10
