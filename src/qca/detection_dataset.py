@@ -7,8 +7,6 @@ import math
 from pathlib import Path
 from typing import Any
 
-from PIL import Image
-
 
 class DetectionDatasetError(ValueError):
     """Raised when a COCO detection dataset violates the supported contract."""
@@ -43,6 +41,12 @@ def load_coco_detection_dataset(
         raise DetectionDatasetError("Annotation path must be a file")
     if not root.is_dir():
         raise DetectionDatasetError("Image root must be a directory")
+    try:
+        from PIL import Image
+    except ImportError as exc:
+        raise DetectionDatasetError(
+            "Pillow is required for COCO image validation; install the 'onnx' extra"
+        ) from exc
     try:
         with annotation_file.open("r", encoding="utf-8") as stream:
             payload = json.load(stream)
