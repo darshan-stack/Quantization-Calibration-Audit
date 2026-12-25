@@ -1,8 +1,8 @@
 """Explicit YOLOv8 raw ONNX detection output decoder."""
 from __future__ import annotations
 
-from collections.abc import Sequence
 import math
+from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
