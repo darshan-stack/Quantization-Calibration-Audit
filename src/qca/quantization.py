@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -313,10 +314,11 @@ def convert_model_opset(
     destination_model: str | Path,
     target_opset: int = 13,
 ) -> dict[str, Any]:
-    """Convert ONNX model to a target opset version with validation.
+    """Convert ONNX model to a target opset version with structural validation.
 
-    This is a non-destructive operation - the source model is not modified.
-    After conversion, FP32 numerical equivalence is verified on random inputs.
+    This is non-destructive: the source model is not modified. Call
+    verify_opset_conversion_equivalence separately to check numerical parity
+    on representative inputs after conversion.
     """
     source = Path(source_model).resolve(strict=True)
     destination = Path(destination_model).resolve()
@@ -374,7 +376,22 @@ def verify_opset_conversion_equivalence(
     atol: float = 1e-6,
     num_samples: int = 5,
 ) -> dict[str, Any]:
-    """Verify FP32 numerical equivalence after opset conversion."""
+    """Verify FP32 numerical equivalence after opset conversion.
+
+    A successful result always means at least one input sample was actually
+    evaluated on both models. Invalid sample counts or tolerances are rejected
+    before any model/runtime work begins.
+    """
+    if isinstance(num_samples, bool) or not isinstance(num_samples, int) or num_samples < 1:
+        raise ValueError("num_samples must be a positive integer")
+    for name, value in (("rtol", rtol), ("atol", atol)):
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(float(value))
+            or value < 0
+        ):
+            raise ValueError(f"{name} must be a finite non-negative number")
     try:
         import numpy as np
         import onnxruntime as ort
