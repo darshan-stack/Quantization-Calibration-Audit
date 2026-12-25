@@ -60,8 +60,15 @@ def _records(records: Sequence[Mapping[str, Any]], *, predictions: bool) -> list
         if not image_id:
             raise ValueError(f"Record {index} is missing image_id")
         try:
-            class_id = int(record["class_id"])
-        except (KeyError, TypeError, ValueError) as exc:
+            raw_class_id = record["class_id"]
+            if isinstance(raw_class_id, bool):
+                raise TypeError("boolean class IDs are invalid")
+            class_id = int(raw_class_id)
+            if isinstance(raw_class_id, float) and (
+                not math.isfinite(raw_class_id) or raw_class_id != class_id
+            ):
+                raise ValueError("class IDs must be integer-valued")
+        except (KeyError, TypeError, ValueError, OverflowError) as exc:
             raise ValueError(f"Record {index} has an invalid class_id") from exc
         if class_id < 0:
             raise ValueError(f"Record {index} class_id cannot be negative")
@@ -89,7 +96,10 @@ def _records(records: Sequence[Mapping[str, Any]], *, predictions: bool) -> list
                 item[flag] = value
         if predictions:
             try:
-                score = float(record["score"])
+                raw_score = record["score"]
+                if isinstance(raw_score, bool):
+                    raise TypeError("boolean prediction scores are invalid")
+                score = float(raw_score)
             except (KeyError, TypeError, ValueError) as exc:
                 raise ValueError(f"Prediction {index} has an invalid score") from exc
             if not math.isfinite(score) or not 0 <= score <= 1:
@@ -190,10 +200,19 @@ def evaluate_detection_map(
     When configured, the highest-scoring detections are retained independently
     for each image/class, matching COCOeval's per-image, per-category maxDets cap.
     """
-    if not math.isfinite(iou_threshold) or not 0 < iou_threshold <= 1:
-        raise ValueError("iou_threshold must be in (0, 1]")
-    if recall_points < 2:
-        raise ValueError("recall_points must be at least 2")
+    if (
+        isinstance(iou_threshold, bool)
+        or not isinstance(iou_threshold, (int, float))
+        or not math.isfinite(iou_threshold)
+        or not 0 < iou_threshold <= 1
+    ):
+        raise ValueError("iou_threshold must be a finite number in (0, 1]")
+    if (
+        isinstance(recall_points, bool)
+        or not isinstance(recall_points, int)
+        or recall_points < 2
+    ):
+        raise ValueError("recall_points must be an integer of at least 2")
     if max_detections_per_image_category is not None and (
         isinstance(max_detections_per_image_category, bool)
         or not isinstance(max_detections_per_image_category, int)
@@ -373,6 +392,12 @@ def evaluate_detection_map_coco_style(
         or max_detections_per_image_category < 1
     ):
         raise ValueError("max_detections_per_image_category must be a positive integer")
+    if (
+        isinstance(recall_points, bool)
+        or not isinstance(recall_points, int)
+        or recall_points < 2
+    ):
+        raise ValueError("recall_points must be an integer of at least 2")
     area_ranges = {
         "all": (0.0, 1e10),
         "small": (0.0, 32.0 ** 2),
