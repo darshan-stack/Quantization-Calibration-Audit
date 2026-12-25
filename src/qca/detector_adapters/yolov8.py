@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+import math
 from typing import Any
 
 import numpy as np
@@ -9,6 +10,15 @@ import numpy as np
 
 class DetectorOutputError(ValueError):
     """Invalid detector output or export contract."""
+
+
+def _finite_real(value: Any) -> bool:
+    """Return whether value is a finite real scalar, excluding booleans."""
+    return (
+        not isinstance(value, (bool, np.bool_))
+        and isinstance(value, (int, float, np.integer, np.floating))
+        and math.isfinite(float(value))
+    )
 
 
 def _iou(box: np.ndarray, boxes: np.ndarray) -> np.ndarray:
@@ -27,8 +37,14 @@ def class_aware_nms(
     *, iou_threshold: float = 0.45, max_detections: int = 300,
 ) -> np.ndarray:
     """Greedy deterministic NMS; overlapping boxes of different classes survive."""
-    if not 0 < iou_threshold <= 1 or max_detections < 1:
-        raise DetectorOutputError("Invalid NMS threshold or max_detections")
+    if not _finite_real(iou_threshold) or not 0 < float(iou_threshold) <= 1:
+        raise DetectorOutputError("NMS iou_threshold must be a finite number in (0, 1]")
+    if (
+        isinstance(max_detections, (bool, np.bool_))
+        or not isinstance(max_detections, (int, np.integer))
+        or max_detections < 1
+    ):
+        raise DetectorOutputError("NMS max_detections must be a positive integer")
     if boxes.ndim != 2 or boxes.shape[1] != 4:
         raise DetectorOutputError("boxes must have shape [N, 4]")
     if scores.ndim != 1 or class_ids.ndim != 1:
@@ -76,8 +92,16 @@ def decode_yolov8_raw_output(
         raise DetectorOutputError("category_ids must be non-empty non-negative integers")
     if len(set(category_ids)) != len(category_ids):
         raise DetectorOutputError("category_ids must be unique")
-    if not 0 <= score_threshold <= 1 or not 0 < iou_threshold <= 1:
-        raise DetectorOutputError("Score and IoU thresholds are out of range")
+    if not _finite_real(score_threshold) or not 0 <= float(score_threshold) <= 1:
+        raise DetectorOutputError("score_threshold must be a finite number in [0, 1]")
+    if not _finite_real(iou_threshold) or not 0 < float(iou_threshold) <= 1:
+        raise DetectorOutputError("iou_threshold must be a finite number in (0, 1]")
+    if (
+        isinstance(max_detections, (bool, np.bool_))
+        or not isinstance(max_detections, (int, np.integer))
+        or max_detections < 1
+    ):
+        raise DetectorOutputError("max_detections must be a positive integer")
     scale_x = input_width / original_width if scale_x is None else scale_x
     scale_y = input_height / original_height if scale_y is None else scale_y
     if not np.isfinite([scale_x, scale_y, pad_x, pad_y]).all() or scale_x <= 0 or scale_y <= 0:
@@ -97,8 +121,8 @@ def decode_yolov8_raw_output(
         tensor = tensor.T
     elif tensor.shape[1] != channels:
         raise DetectorOutputError(f"BNC requires {channels} channels")
-    if not np.issubdtype(tensor.dtype, np.number) or not np.isfinite(tensor).all():
-        raise DetectorOutputError("Output must contain finite numeric values")
+    if not np.issubdtype(tensor.dtype, np.floating) or not np.isfinite(tensor).all():
+        raise DetectorOutputError("Output must contain finite real floating-point values")
     if not len(tensor):
         return []
     centers = tensor[:, :2].astype(np.float64)
