@@ -122,7 +122,7 @@ def decode_yolov8_raw_output(
     elif tensor.shape[1] != channels:
         raise DetectorOutputError(f"BNC requires {channels} channels")
     if not np.issubdtype(tensor.dtype, np.floating) or not np.isfinite(tensor).all():
-        raise DetectorOutputError("Output must contain finite real floating-point values")
+        raise DetectorOutputError("Output must contain finite numeric real floating-point values")
     if not len(tensor):
         return []
     centers = tensor[:, :2].astype(np.float64)
