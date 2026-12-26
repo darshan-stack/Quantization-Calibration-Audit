@@ -14,11 +14,15 @@ class DetectorOutputError(ValueError):
 
 def _finite_real(value: Any) -> bool:
     """Return whether value is a finite real scalar, excluding booleans."""
-    return (
-        not isinstance(value, (bool, np.bool_))
-        and isinstance(value, (int, float, np.integer, np.floating))
-        and math.isfinite(float(value))
-    )
+    if (
+        isinstance(value, (bool, np.bool_))
+        or not isinstance(value, (int, float, np.integer, np.floating))
+    ):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except (OverflowError, TypeError, ValueError):
+        return False
 
 
 def _iou(box: np.ndarray, boxes: np.ndarray) -> np.ndarray:
