@@ -9,6 +9,43 @@ from qca.detection_evaluation import (
 )
 
 
+@pytest.mark.parametrize("class_id", [True, 1.5, float("inf")])
+def test_invalid_class_ids_are_rejected(class_id):
+    with pytest.raises(ValueError, match="class_id"):
+        evaluate_detection_map(
+            [{"image_id": "a", "class_id": class_id, "box": [0, 0, 1, 1]}],
+            [],
+        )
+
+
+@pytest.mark.parametrize("score", [True, False])
+def test_boolean_prediction_scores_are_rejected(score):
+    with pytest.raises(ValueError, match="score"):
+        evaluate_detection_map(
+            [{"image_id": "a", "class_id": 0, "box": [0, 0, 1, 1]}],
+            [{"image_id": "a", "class_id": 0, "box": [0, 0, 1, 1], "score": score}],
+        )
+
+
+@pytest.mark.parametrize("threshold", [True, False, "0.5", float("nan"), float("inf")])
+def test_invalid_iou_threshold_types_and_values_are_rejected(threshold):
+    with pytest.raises(ValueError, match="iou_threshold"):
+        evaluate_detection_map(
+            [{"image_id": "a", "class_id": 0, "box": [0, 0, 1, 1]}],
+            [],
+            iou_threshold=threshold,
+        )
+
+
+@pytest.mark.parametrize("recall_points", [True, False, 2.0, 2.5, 1, 0, -1])
+def test_invalid_recall_point_counts_are_rejected(recall_points):
+    truth = [{"image_id": "a", "class_id": 0, "box": [0, 0, 1, 1]}]
+    with pytest.raises(ValueError, match="recall_points"):
+        evaluate_detection_map(truth, [], recall_points=recall_points)
+    with pytest.raises(ValueError, match="recall_points"):
+        evaluate_detection_map_coco_style(truth, [], recall_points=recall_points)
+
+
 def test_box_iou_for_identical_and_disjoint_boxes() -> None:
     assert box_iou([0, 0, 10, 10], [0, 0, 10, 10]) == 1.0
     assert box_iou([0, 0, 1, 1], [2, 2, 3, 3]) == 0.0
