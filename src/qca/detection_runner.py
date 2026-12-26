@@ -178,9 +178,17 @@ def evaluate_yolov8_onnx_detection(
         interpolation=interpolation, resize_mode=resize_mode,
         pad_value=letterbox_pad_value, augmentation_policy=augmentation_policy,
     )
+    if (
+        not category_ids
+        or any(type(category_id) is not int or category_id < 0 for category_id in category_ids)
+        or len(category_ids) != len(set(category_ids))
+    ):
+        raise DetectionRunnerError(
+            "category_ids must be unique non-negative integers in model class-channel order"
+        )
     dataset = load_coco_detection_dataset(annotation_path, image_root)
     dataset_categories = {item["class_id"] for item in dataset["categories"]}
-    if len(category_ids) != len(set(category_ids)) or set(category_ids) != dataset_categories:
+    if set(category_ids) != dataset_categories:
         raise DetectionRunnerError(
             "category_ids must uniquely map every COCO category in model class-channel order"
         )

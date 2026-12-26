@@ -201,6 +201,15 @@ def test_rejects_category_mapping_mismatch(tmp_path, monkeypatch):
         evaluate_yolov8_onnx_detection(model, annotations, image_root, **kwargs)
 
 
+def test_runner_rejects_non_integer_category_ids_before_runtime_creation(
+    tmp_path, monkeypatch
+):
+    model, _, annotations, image_root = _fixtures(tmp_path, monkeypatch)
+    kwargs = {**_kwargs(), "category_ids": [3.0, 8.0]}
+    with pytest.raises(DetectionRunnerError, match="category_ids"):
+        evaluate_yolov8_onnx_detection(model, annotations, image_root, **kwargs)
+
+
 def test_runner_rejects_global_optimal_matching_for_ap(tmp_path, monkeypatch):
     model, _, annotations, image_root = _fixtures(tmp_path, monkeypatch)
     with pytest.raises(DetectionRunnerError, match="confidence-ranked average precision"):

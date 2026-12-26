@@ -38,8 +38,12 @@ class DetectionCalibrationReader(DeterministicCalibrationDataReader):
         input_name: str,
         sample_limit: int | None = None,
     ) -> None:
-        if sample_limit is not None and sample_limit < 1:
-            raise ValueError("sample_limit must be positive")
+        if sample_limit is not None and (
+            isinstance(sample_limit, bool)
+            or not isinstance(sample_limit, int)
+            or sample_limit < 1
+        ):
+            raise ValueError("sample_limit must be a positive integer")
         self._root = Path(image_root).expanduser().resolve(strict=True)
         self._contract = contract
         self._input_name = input_name
@@ -116,16 +120,23 @@ def run_yolov8_ptq_benchmark(
     """Quantize from a calibration partition and evaluate on a separate partition."""
     if evaluation_role not in {"validation", "locked_test"}:
         raise ValueError("evaluation_role must be 'validation' or 'locked_test'")
-    if len(category_ids) != len(set(category_ids)) or not category_ids:
-        raise ValueError("category_ids must be non-empty and unique")
+    if (
+        not category_ids
+        or any(type(category_id) is not int or category_id < 0 for category_id in category_ids)
+        or len(category_ids) != len(set(category_ids))
+    ):
+        raise ValueError("category_ids must be unique non-negative integers")
     source = Path(fp32_model).expanduser().resolve(strict=True)
     if not source.is_file() or source.suffix.lower() != ".onnx":
         raise ValueError("fp32_model must be an existing ONNX file")
     output = Path(output_dir).expanduser().resolve()
     output.mkdir(parents=True, exist_ok=True)
     quantized = output / f"{source.stem}.ort-ptq.int8.onnx"
+    report_path = output / "benchmark.json"
     if quantized.exists():
         raise FileExistsError(f"Refusing to overwrite existing artifact: {quantized}")
+    if report_path.exists():
+        raise FileExistsError(f"Refusing to overwrite existing benchmark report: {report_path}")
 
     calibration = load_coco_detection_dataset(calibration_annotations, calibration_image_root)
     evaluation = load_coco_detection_dataset(evaluation_annotations, evaluation_image_root)
@@ -265,7 +276,6 @@ def run_yolov8_ptq_benchmark(
             "A single run does not establish universal INT8 speed or quality claims.",
         ],
     }
-    report_path = output / "benchmark.json"
     result["report_path"] = str(report_path)
     report_path.write_text(
         json.dumps(result, indent=2, sort_keys=True, default=str), encoding="utf-8"
